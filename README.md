@@ -1,0 +1,74 @@
+# StarggleChat
+
+多角色 AI 角色扮演聊天应用：1v1 角色对话、多人房间群聊，以及基于 agent 智能体架构的「冒险模式」——由多路异步 LLM 组成的导演链负责弧线规划、剧情指导与状态对账，驱动长线剧情推进。
+
+- **架构**：MVVM（Jetpack Compose + Room + Retrofit），单 Activity 导航
+- **数据库**：Room（31 张表 / 29 个 DAO）
+- **网络**：Retrofit + OkHttp（SSE 流式 / REST 非流式）
+- **本地能力**：向量嵌入记忆（embedding）、角色卡导入导出、TTS 语音合成
+
+## 功能特性
+
+- **1v1 角色聊天**：流式回复、开场白编辑、建议回复、背景图、TTS、JSON 结构化输出、历史导入导出
+- **多人房间群聊**：多角色发言路由、旁白 Mark 系统（自动/手动）、场景切换、点击角色触发指定发言
+- **冒险模式**：ReAct 循环 + 工具调用（search_world / search_role）、`[STATE]` 状态标记、后台多路异步链（摘要 / 角色快照 / 记忆索引 / 世界状态对账 / 导演弧线与剧情指导）
+- **多厂商模型接入**：OpenAI 兼容端点自由配置，支持本地 Ollama；按用途分路的异步 LLM 路由（async1..15）
+- **角色卡**：创建/编辑/克隆/导入导出，场景级人设与回复长度控制
+- **国际化**：中文 / 英文，遵循系统语言设置
+
+## 运行模式
+
+| 模式 | 说明 | 默认 |
+|---|---|---|
+| 单机模式 | 模型端点由用户自行配置（云端 OpenAI 兼容 API 或本地 Ollama） | ✅ 默认 |
+| 在线模式 | 连接 Starggle 云网关，模型由网关按用途路由 | 默认关闭，可在设置中开启 |
+
+单机模式下提示词占位符在客户端展开；在线模式下原始占位符上送、由服务端展开（见 `StarggleGateway`）。
+
+## 构建要求
+
+- Android Studio（AGP 8.13+）
+- JDK 17
+- compileSdk 36 / minSdk 24 / targetSdk 36
+
+```bash
+./gradlew assembleDebug        # 或直接用 Android Studio 打开运行
+./gradlew testDebugUnitTest    # 单元测试
+```
+
+首次构建会编译 `app/src/main/cpp/` 下的 NDK 模块，需安装 NDK（Android Studio 提示安装即可）。
+
+## 项目结构
+
+```
+app/src/main/java/com/ai/stargglechat/
+├── config/      # 通用配置（日志、服务端地址、开关）
+├── data/        # dao / entity / appDatabase / migration / repository / service / util
+├── embedding/   # 向量模型配置
+├── native/      # NDK 模块的 Kotlin 封装
+├── network/     # 网络层（Retrofit 客户端、LLM 适配、网关）
+├── ui/          # *Screen.kt 与 *ViewModel.kt
+├── MainActivity.kt
+└── StarggleChatApp.kt   # Application：数据库初始化、依赖装配
+```
+
+更多功能清单见 [starggle.md](starggle.md) 与 [docs/](docs/)。
+
+## Native 层说明
+
+`app/src/main/cpp/` 含历史安全加固设施（反调试、运行环境检测、完整性校验、提示词加密）。开源发布需知：
+
+- **反调试监控仅在 release 构建（非 debuggable）下启动**；检测到调试器 attach 时进程会自杀。debug 构建完全不受影响，Java/Kotlin 层可正常断点调试，但 native 层调试会因 ptrace 自占无法 attach。
+- **运行环境检测**（模拟器/Root/Xposed）仅返回位掩码并打日志，不拦截、不降级。
+- **完整性校验**的期望值为哨兵（全零），默认跳过校验，自构建不会误报。
+- 若你 fork 本项目，可以按需移除整个 native 安全模块（同步删除 `CMakeLists.txt` 对应源文件与 `StarggleChatApp` 中的启动调用即可，Kotlin 层对该模块的引用集中在 `com.ai.stargglechat.native` 包）。
+
+## 贡献
+
+欢迎 issue 与 PR，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 许可证
+
+本项目以 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0）发布。
+
+**商标条款**：AGPL-3.0 第 7 条不授予商标权——"Starggle" 名称及相关服务标识归本项目维护者所有。基于本项目的衍生作品分发时须使用可区分的名称与品牌。
