@@ -736,3 +736,19 @@ val MIGRATION_4_5_LOREBOOK_CARD_V2 = object : Migration(4, 5) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_lorebook_entry_user_id ON lorebook_entry(user_id)")
     }
 }
+
+/**
+ * 数据库迁移 v5 → v6
+ * user_dialogue_history 增加回复候选变体两列（「换一个」多候选，可左右切换）：
+ *  - system_dialogue_variants：JSON 字符串数组；
+ *  - system_dialogue_variant_index：活跃下标。
+ *
+ * 与 v4→v5 相同约定：全程无 DEFAULT 子句，实体侧不声明 @ColumnInfo(defaultValue)，
+ * 否则 Room TableInfo 校验失败触发整库清库。两列均可空，旧备份恢复时缺列自动跳过。
+ */
+val MIGRATION_5_6_DIALOGUE_VARIANTS = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE user_dialogue_history ADD COLUMN system_dialogue_variants TEXT")
+        db.execSQL("ALTER TABLE user_dialogue_history ADD COLUMN system_dialogue_variant_index INTEGER")
+    }
+}

@@ -57,5 +57,17 @@ data class UserDialogueHistoryEntity(
     val isSensitive: Int = 0,
 
     @ColumnInfo(name = "embedding_vector")
-    val embeddingVector: String? = null
+    val embeddingVector: String? = null,
+
+    /**
+     * 回复候选变体（JSON 字符串数组），由「重回/换一个」追加。
+     * 约定：[systemDialogue] 永远是活跃候选，切换变体即把它写回 systemDialogue，
+     * 所有既有读路径（prompt 历史、总结、向量、导出）零改动自动跟随。
+     */
+    @ColumnInfo(name = "system_dialogue_variants")
+    val systemDialogueVariants: String? = null,
+
+    /** 活跃变体下标（0 起），与 [systemDialogueVariants] 配套；null 表示无变体。 */
+    @ColumnInfo(name = "system_dialogue_variant_index")
+    val systemDialogueVariantIndex: Int? = null
 )

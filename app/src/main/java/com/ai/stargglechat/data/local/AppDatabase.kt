@@ -134,10 +134,10 @@ import com.ai.stargglechat.data.local.entity.adventure.AdventureWorldOutlineEnti
         RoomDialogueEventEntity::class,
         RoomMonsterSceneStateEntity::class
     ],
-    // version=5：世界书两表（lorebook / lorebook_entry）+ 角色卡 V2/V3 字段补全，
-    // 通过 MIGRATION_4_5_LOREBOOK_CARD_V2 保留既有用户数据
+    // version=6：user_dialogue_history 回复候选变体两列，
+    // 通过 MIGRATION_5_6_DIALOGUE_VARIANTS 保留既有用户数据
     // （同 version 改实体会触发 identity hash 崩溃，必须 bump）。
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -205,7 +205,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "starggle_chat_db"
             )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL, MIGRATION_4_5_LOREBOOK_CARD_V2)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL, MIGRATION_4_5_LOREBOOK_CARD_V2, MIGRATION_5_6_DIALOGUE_VARIANTS)
                 // 仅作为 v1→2 的旧版逃生口：已注册的 2→3 若校验失败会抛异常，不会被静默清库
                 .fallbackToDestructiveMigration(true)
                 .build()
