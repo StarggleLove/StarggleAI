@@ -120,14 +120,17 @@
 -keep class coil.** { *; }
 
 # ============================================================
-# LiteRT（Google AI Edge / 原 TensorFlow Lite）
+# LiteRT-LM（Google AI Edge，EmbeddingGemma-2 .litertlm 推理）
 # ============================================================
 # 保留所有 native 方法
 -keepclasseswithmembernames class * {
     native <methods>;
 }
--keep class com.google.ai.edge.litert.** { *; }
--dontwarn com.google.ai.edge.litert.**
+-keep class com.google.ai.edge.litertlm.** { *; }
+-keepclasseswithmembernames class com.google.ai.edge.litertlm.** {
+    native <methods>;
+}
+-dontwarn com.google.ai.edge.litertlm.**
 
 # ============================================================
 # Kotlin

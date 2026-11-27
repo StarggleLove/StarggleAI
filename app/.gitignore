@@ -31,8 +31,9 @@
 CLAUDE.md
 settings.local.json
 
-# 模型文件（tflite、bin 等大文件）
+# 模型文件（tflite、litertlm、bin 等大文件）
 *.tflite
+*.litertlm
 *.bin
 *.pt
 *.pth

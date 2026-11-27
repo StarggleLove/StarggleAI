@@ -1,121 +1,141 @@
 package com.ai.stargglechat.embedding
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Looper
 import android.util.Log
-import org.tensorflow.lite.Interpreter
-import org.tensorflow.lite.support.tensorbuffer.TensorBuffer
-import org.tensorflow.lite.DataType
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.EmbeddingEngine
+import com.google.ai.edge.litertlm.EmbeddingEngineConfig
+import com.google.ai.edge.litertlm.EmbeddingOptions
+import com.google.ai.edge.litertlm.InputData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
-import java.io.FileInputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.channels.FileChannel
+import java.io.IOException
 
 /**
  * EmbeddingService
  *
- * 使用 EmbeddingGemma-300M (TFLite) + 纯 Kotlin SentencePiece 分词器生成文本向量。
+ * 使用 EmbeddingGemma-2-Text-270M（.litertlm）经 LiteRT-LM EmbeddingEngine 生成文本向量。
+ * 模型自带 tokenizer，无需外置 sentencepiece 模型与手工 BOS/截断逻辑。
  *
- * 依赖（build.gradle.kts）：
- * -------------------------------------------------
- * // LiteRT 推理引擎（替代旧 TFLite，支持 EMBEDDING_LOOKUP v4）
- * implementation("com.google.ai.edge.litert:litert:1.4.0")
- * implementation("com.google.ai.edge.litert:litert-support:1.4.0")
- * -------------------------------------------------
+ * 依赖（gradle/libs.versions.toml）：
+ *   litertlm = "com.google.ai.edge.litertlm:litertlm-android:0.20.0"
  *
  * Assets 文件（app/src/main/assets/）：
- *   - embeddinggemma-300M_seq256_mixed-precision.tflite
- *   - sentencepiece.model
+ *   - embeddinggemma-2-text-270m.litertlm（不入 git，见 app/.gitignore；来源与 SHA256 见 docs/EMBEDDING_MODEL.md）
+ *
+ * 进程级单例（getInstance）：引擎常驻内存 ~334MB，禁止多实例。
+ * 失败语义：
+ *   - 引擎未就绪 / 初始化失败 → 抛 EmbeddingUnavailableException（调用方降级为无 RAG）
+ *   - 单次推理失败 → 返回全零向量（余弦恒为 0，自然不命中，沿用旧契约）
  */
-class EmbeddingService(private val context: Context) {
+class EmbeddingService private constructor(private val appContext: Context) : TextEmbedder {
 
     companion object {
         private const val TAG = "EmbeddingService"
 
-        private const val MODEL_FILE = "embeddinggemma-300M_seq256_mixed-precision.tflite"
-        private const val SPM_FILE   = "sentencepiece.model"
-
-        private const val MAX_SEQ_LEN   = 256
         const val EMBEDDING_DIM = 768
 
         /**
-         * Gemma 特殊 Token ID：
-         *   <pad> = 0  <eos> = 1  <bos> = 2  <unk> = 3
+         * EmbeddingGemma-2 非对称任务前缀（官方要求调用方手工拼接，输入需先 trim）。
+         * 参考：https://developers.google.com/edge/litert-lm/embedding_models
          */
-        private const val PAD_TOKEN_ID = 0
-        private const val BOS_TOKEN_ID = 2
-
-        /**
-         * EmbeddingGemma 任务提示词。
-         * 参考：https://huggingface.co/google/embeddinggemma-300m
-         */
-        const val PROMPT_QUERY    = "task: search result | query: "
-        const val PROMPT_DOCUMENT = "task: search result | document: "
+        const val PROMPT_QUERY    = "task: search query | text: "
+        const val PROMPT_DOCUMENT = "task: search result | text: "
         const val PROMPT_CLASSIFY = "task: classification | text: "
         const val PROMPT_CLUSTER  = "task: clustering | text: "
+
+        private const val MODEL_ASSET = "embeddinggemma-2-text-270m.litertlm"
+        private const val MODEL_DIR = "models"
+        private const val MODEL_EXPECTED_BYTES = 164_626_432L
+        private const val COPY_BUFFER_BYTES = 1 shl 20
+        private const val MIN_FREE_SPACE_MARGIN = 64L * 1024 * 1024
+
+        /** memoryClass 低于该阈值的低端设备跳过加载（native 常驻 ~334MB，防崩循环）*/
+        private const val MIN_MEMORY_CLASS = 128
+
+        @Volatile
+        private var instance: EmbeddingService? = null
+
+        /** 进程级单例：双实例意味着双倍 native 内存与互相争抢 CPU（旧版两个 ViewModel 各 new 的缺陷已废弃）。 */
+        fun getInstance(context: Context): EmbeddingService =
+            instance ?: synchronized(this) {
+                instance ?: EmbeddingService(context.applicationContext).also { instance = it }
+            }
     }
 
-    // ── Lazy 初始化 ────────────────────────────────────────────────────────────
+    private enum class State { IDLE, INITIALIZING, READY, FAILED }
 
-    private val interpreter: Interpreter by lazy {
-        Interpreter(loadModelBuffer(), Interpreter.Options().apply {
-            setNumThreads(Runtime.getRuntime().availableProcessors())
-        })
-    }
+    private val lock = Any()
+    private var state = State.IDLE
+    private var engine: EmbeddingEngine? = null
+    private var initError: Throwable? = null
 
-    /**
-     * 纯 Kotlin SentencePiece 分词器，无需 JNI 原生库。
-     * 先将 assets 中的 sentencepiece.model 复制到 cacheDir，再加载。
-     */
-    private val tokenizer: SentencePieceTokenizer by lazy { loadTokenizer() }
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // ── 对外公开接口 ────────────────────────────────────────────────────────────
 
+    /** 后台预热引擎（assets 拷贝 + 模型加载可达 10s+，应在 App 启动时调用，避免首轮对话卡顿）*/
+    fun warmUp() {
+        initScope.launch {
+            try {
+                ensureReadyForEmbed()
+            } catch (t: Throwable) {
+                Log.e(TAG, "向量引擎预热失败（RAG 将降级为不可用）", t)
+            }
+        }
+    }
+
+    /** 引擎是否已就绪（仅供状态查询/等待循环使用；embed 调用无需先查询）*/
+    fun isAvailable(): Boolean = synchronized(lock) { state == State.READY }
+
     /** 生成"查询"向量（自动拼接 PROMPT_QUERY 前缀）*/
-    fun embedQuery(text: String): FloatArray = embed(text, PROMPT_QUERY)
+    override fun embedQuery(text: String): FloatArray = embed(text, PROMPT_QUERY)
 
     /** 生成"文档"向量（自动拼接 PROMPT_DOCUMENT 前缀）*/
-    fun embedDocument(text: String): FloatArray = embed(text, PROMPT_DOCUMENT)
+    override fun embedDocument(text: String): FloatArray = embed(text, PROMPT_DOCUMENT)
 
     /**
      * 通用向量生成接口。
      *
-     * @param text   输入文本
+     * @param text   输入文本（内部自动 trim，官方要求）
      * @param prompt 任务提示前缀，默认使用 PROMPT_QUERY
-     * @return L2 归一化后的 768 维向量（FloatArray）
+     * @return L2 归一化后的 768 维向量；引擎未就绪抛 EmbeddingUnavailableException；
+     *         单次推理失败返回全零向量
      */
     fun embed(text: String, prompt: String = PROMPT_QUERY): FloatArray {
-        val inputIds: IntArray = encodeText(text, prompt)
+        val currentEngine = ensureReadyForEmbed()
 
-        // 模型输入：int[1][MAX_SEQ_LEN]
-        val inputArray: Array<IntArray> = arrayOf(inputIds)
-
-        // 模型输出：float[1][EMBEDDING_DIM]
-        val outputBuffer = TensorBuffer.createFixedSize(
-            intArrayOf(1, EMBEDDING_DIM),
-            DataType.FLOAT32
-        )
-
-        try {
-            interpreter.run(inputArray, outputBuffer.buffer.rewind())
+        val rawVector: FloatArray = try {
+            synchronized(lock) {
+                currentEngine.computeEmbedding(
+                    listOf(InputData.Text(prompt + text.trim())),
+                    EmbeddingOptions(normalize = true, outputSize = EMBEDDING_DIM)
+                ).embedding
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "TFLite 推理失败", e)
+            Log.e(TAG, "向量推理失败，返回零向量", e)
             return FloatArray(EMBEDDING_DIM)
         }
 
-        val rawVector  = outputBuffer.floatArray
-        val normalized = l2Normalize(rawVector)
-
-        if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "文本: \"$text\"")
-            Log.d(TAG, "向量维度: ${normalized.size}")
-            Log.d(TAG, "向量前10个值: ${normalized.take(10)}")
-            Log.d(TAG, "向量均值: ${"%.6f".format(normalized.average())}")
-            val norm = kotlin.math.sqrt(normalized.map { it * it }.sum().toDouble())
-            Log.d(TAG, "L2范数（归一化后应≈1.0）: ${"%.6f".format(norm)}")
+        if (rawVector.size != EMBEDDING_DIM) {
+            // MRL 输出维度意外：立即熔断置 FAILED，防止错误维度向量入库污染余弦比较
+            val error = IllegalStateException("模型输出维度异常: ${rawVector.size} != $EMBEDDING_DIM")
+            synchronized(lock) {
+                state = State.FAILED
+                initError = error
+                runCatching { engine?.close() }
+                engine = null
+            }
+            Log.e(TAG, error.message, error)
+            throw EmbeddingUnavailableException(error.message ?: "模型输出维度异常", error)
         }
 
-        return normalized
+        return l2Normalize(rawVector)
     }
 
     /**
@@ -136,81 +156,114 @@ class EmbeddingService(private val context: Context) {
     }
 
     fun close() {
-        runCatching { interpreter.close() }
-        runCatching { tokenizer.close() }
+        synchronized(lock) {
+            runCatching { engine?.close() }
+            engine = null
+            initError = null
+            state = State.IDLE
+        }
     }
 
-    // ── 私有实现 ────────────────────────────────────────────────────────────────
+    // ── 私有实现 ────────────────────────────────────────────────────────────
 
     /**
-     * 将文本编码为 Token ID 序列。
+     * 获取就绪引擎；未就绪则同步初始化（拷贝模型 + 加载，可达 10s+）。
      *
-     * 编码流程：
-     *   1. 拼接任务提示词：prompt + text
-     *   2. SentencePieceTokenizer 分词 → token ID 列表
-     *   3. 构建 input_ids：[BOS=2] [id_1] [id_2] ... [PAD=0 ...]
-     *   4. 截断/填充至 MAX_SEQ_LEN=256
+     * - 全程持 [lock]，保证并发调用只初始化一次；后续调用直接命中 READY/FAILED
+     * - 主线程永不等待：未就绪时直接抛 EmbeddingUnavailableException（防 ANR）
      */
-    private fun encodeText(text: String, prompt: String): IntArray {
-        val fullText = prompt + text
-
-        val tokenIds: IntArray = try {
-            tokenizer.encode(fullText)
-        } catch (e: Exception) {
-            Log.e(TAG, "SentencePiece 编码失败，返回全填充序列", e)
-            return IntArray(MAX_SEQ_LEN) { PAD_TOKEN_ID }
+    private fun ensureReadyForEmbed(): EmbeddingEngine {
+        synchronized(lock) {
+            when (state) {
+                State.READY -> return engine!!
+                State.FAILED -> throw EmbeddingUnavailableException("向量引擎初始化失败", initError)
+                State.IDLE, State.INITIALIZING -> {}
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                throw EmbeddingUnavailableException("向量引擎尚未就绪（主线程不等待初始化）")
+            }
+            try {
+                state = State.INITIALIZING
+                val memoryManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                if (memoryManager.memoryClass < MIN_MEMORY_CLASS) {
+                    throw IOException("设备内存等级过低（memoryClass=${memoryManager.memoryClass}），跳过向量引擎加载")
+                }
+                val modelFile = ensureModelFile()
+                val newEngine = EmbeddingEngine(
+                    EmbeddingEngineConfig(
+                        modelPath = modelFile.absolutePath,
+                        backend = Backend.CPU(),
+                        cacheDir = appContext.cacheDir.absolutePath,
+                    )
+                )
+                newEngine.initialize()
+                engine = newEngine
+                state = State.READY
+                Log.i(TAG, "向量引擎就绪（模型 ${modelFile.length()} 字节）")
+                return newEngine
+            } catch (t: Throwable) {
+                state = State.FAILED
+                initError = t
+                runCatching { engine?.close() }
+                engine = null
+                throw EmbeddingUnavailableException("向量引擎初始化失败", t)
+            }
         }
-
-        // 构建 input_ids: [BOS, id_1, id_2, ..., PAD, PAD, ...]
-        val inputIds = IntArray(MAX_SEQ_LEN) { PAD_TOKEN_ID }
-        inputIds[0] = BOS_TOKEN_ID
-
-        val copyLen = minOf(tokenIds.size, MAX_SEQ_LEN - 1)  // 首位留给 BOS
-        for (i in 0 until copyLen) {
-            inputIds[i + 1] = tokenIds[i]
-        }
-
-        Log.d(TAG, "\"$fullText\" → $copyLen 个 token（含BOS），截断上限 $MAX_SEQ_LEN")
-        Log.d(TAG, "InputIds 前15位: ${inputIds.take(15)}")
-
-        return inputIds
     }
 
-    /** L2 归一化，使向量模长为 1 */
+    /**
+     * 确保 .litertlm 模型已存在于 filesDir（litertlm 引擎要求文件系统路径）。
+     *
+     * - 目标：filesDir/models/embeddinggemma-2-text-270m.litertlm（filesDir 不被系统回收，cacheDir 会被清理）
+     * - 校验：期望字节数（常量）+ .ok sidecar 标记；不符则重拷
+     * - 原子性：先写 .tmp 再 renameTo，中断不会留下半截"合法"文件
+     */
+    private fun ensureModelFile(): File {
+        val dir = File(appContext.filesDir, MODEL_DIR)
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw IOException("无法创建模型目录: $dir")
+        }
+        val dest = File(dir, MODEL_ASSET)
+        val marker = File(dir, "$MODEL_ASSET.ok")
+
+        if (dest.length() == MODEL_EXPECTED_BYTES && marker.length() > 0) {
+            return dest
+        }
+        if (dest.exists()) dest.delete()
+        if (marker.exists()) marker.delete()
+
+        val usableSpace = appContext.filesDir.usableSpace
+        if (usableSpace < MODEL_EXPECTED_BYTES + MIN_FREE_SPACE_MARGIN) {
+            throw IOException("磁盘空间不足：可用 $usableSpace 字节，模型需要 $MODEL_EXPECTED_BYTES 字节")
+        }
+
+        val tmp = File(dir, "$MODEL_ASSET.tmp")
+        try {
+            appContext.assets.open(MODEL_ASSET).use { input ->
+                tmp.outputStream().use { output ->
+                    input.copyTo(output, COPY_BUFFER_BYTES)
+                }
+            }
+            if (tmp.length() != MODEL_EXPECTED_BYTES) {
+                throw IOException("模型拷贝不完整: ${tmp.length()} != $MODEL_EXPECTED_BYTES")
+            }
+            if (!tmp.renameTo(dest)) {
+                throw IOException("模型文件重命名失败")
+            }
+            marker.writeText(MODEL_EXPECTED_BYTES.toString())
+            Log.i(TAG, "模型已从 assets 复制到 ${dest.absolutePath}（$MODEL_EXPECTED_BYTES 字节）")
+            return dest
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** L2 归一化，使向量模长为 1（引擎侧已 normalize，此处幂等兜底）*/
     private fun l2Normalize(vec: FloatArray): FloatArray {
         var sumSq = 0f
         for (v in vec) sumSq += v * v
         val norm = kotlin.math.sqrt(sumSq.toDouble()).toFloat()
         if (norm < 1e-8f) return FloatArray(vec.size)
         return FloatArray(vec.size) { vec[it] / norm }
-    }
-
-    /** 通过内存映射加载 TFLite 模型（避免大文件复制到 Java 堆）*/
-    private fun loadModelBuffer(): ByteBuffer {
-        val fd = context.assets.openFd(MODEL_FILE)
-        return FileInputStream(fd.fileDescriptor).channel.map(
-            FileChannel.MapMode.READ_ONLY,
-            fd.startOffset,
-            fd.declaredLength
-        ).also { fd.close() }
-    }
-
-    /**
-     * 加载 SentencePiece 分词器。
-     *
-     * SentencePieceTokenizer 需要文件系统路径，故将 assets 中的模型复制到 cacheDir。
-     * 文件仅在首次运行时复制，后续直接使用缓存。
-     */
-    private fun loadTokenizer(): SentencePieceTokenizer {
-        val destFile = File(context.cacheDir, SPM_FILE)
-        if (!destFile.exists()) {
-            Log.d(TAG, "从 assets 复制 sentencepiece.model 到 ${destFile.absolutePath}")
-            context.assets.open(SPM_FILE).use { input ->
-                destFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-        }
-        return SentencePieceTokenizer(destFile.toPath())
     }
 }

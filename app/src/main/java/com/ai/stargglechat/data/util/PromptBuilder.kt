@@ -6,7 +6,6 @@ import com.ai.stargglechat.data.model.PromptDialogueHistory
 import com.ai.stargglechat.data.model.RefinedResult
 import com.ai.stargglechat.data.model.UserDialogueData
 import com.ai.stargglechat.data.util.DataTool.isEmpty
-import org.checkerframework.checker.units.qual.mol
 
 object PromptBuilder {
 

@@ -64,6 +64,10 @@
         </activity>
 
         <uses-library android:name="org.apache.http.legacy" android:required="false"/>
+
+        <!-- LiteRT-LM GPU 后端所需的系统原生库（required=false：缺失时自动回落 CPU） -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false"/>
+        <uses-native-library android:name="libOpenCL.so" android:required="false"/>
     </application>
 
 </manifest>

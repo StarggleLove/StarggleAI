@@ -94,7 +94,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         userDialogueHistoryRepo, roleCardRepo, roleCardSceneRepo,
         userInfoRepo, chatSummaryInfoRepo, userDialogueHistorySummaryRepo
     )
-    private val embeddingService by lazy { EmbeddingService(getApplication()) }
+    // 进程级单例；引擎未就绪时 embed 抛 EmbeddingUnavailableException，
+    // ChatStreamService 两处调用已有 try/catch 回退（embedding 留空 / 召回返回 null），天然降级
+    private val embeddingService by lazy { EmbeddingService.getInstance(getApplication()) }
     private val chatStreamService = ChatStreamService(viewModelScope,
         userInfoRepo, roleCardRepo, userDialogueHistoryRepo,
         userDialogueHistorySummaryRepo, chatSummaryInfoRepo,

@@ -19,6 +19,7 @@ import com.ai.stargglechat.data.local.identity.SharedPreferencesIdentityStore
 import com.ai.stargglechat.data.repository.UserInfoRepository
 import com.ai.stargglechat.data.service.CleanupService
 import com.ai.stargglechat.data.service.GuestIdentityService
+import com.ai.stargglechat.embedding.EmbeddingService
 import com.ai.stargglechat.native.AntiDebug
 import com.ai.stargglechat.native.IntegrityCheck
 import com.ai.stargglechat.native.EnvironmentCheck
@@ -119,6 +120,12 @@ class StarggleChatApp : Application() {
             } catch (e: Exception) {
                 Log.e("StarggleChatApp", "初始化访客身份失败", e)
             }
+        }
+
+        // RAG 向量引擎预热：assets 拷贝（165MB）+ 模型加载耗时较长，提前在后台执行；
+        // 失败静默降级（无 RAG），不影响对话主流程
+        applicationScope.launch(Dispatchers.IO) {
+            EmbeddingService.getInstance(this@StarggleChatApp).warmUp()
         }
 
         // Phase 1 安全加固：迁移现有明文 API Key 到加密存储（后台执行）

@@ -52,8 +52,9 @@ android {
             // Phase 2：Release 禁用 JNI 调试 + 去除符号表
             isJniDebuggable = false
             // Phase 2 安全加固：NDK ABI 过滤（仅打包主流架构，减少 .so 体积）——打包永远全量
+            // 注：litertlm 原生库仅提供 arm64-v8a / x86_64，无 armeabi-v7a（32 位设备不再支持）
             ndk {
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                abiFilters += listOf("arm64-v8a", "x86_64")
                 debugSymbolLevel = "none"
             }
         }
@@ -66,11 +67,11 @@ android {
             )
             isDebuggable = true
             // 开发期只编一个 ABI：gradle.properties 配 devAbi=x86_64（模拟器）或 arm64-v8a（真机）；
-            // 不配则 debug 也全量编译三 ABI。release 不受此开关影响，永远全量。
+            // 不配则 debug 也全量编译两 ABI。release 不受此开关影响，永远全量。
             val devAbi = project.findProperty("devAbi")?.toString()?.trim()
             ndk {
                 abiFilters += if (devAbi.isNullOrBlank()) {
-                    listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                    listOf("arm64-v8a", "x86_64")
                 } else {
                     listOf(devAbi)
                 }
@@ -156,11 +157,9 @@ dependencies {
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")
 
-    // === LiteRT 推理引擎（支持 EMBEDDING_LOOKUP v4，替代旧 org.tensorflow:tensorflow-lite）===
-    implementation(libs.litert)
-    implementation(libs.litert.support)
+    // === LiteRT-LM 推理引擎（EmbeddingGemma-2 .litertlm 模型；自带 tokenizer，替代旧 litert + 纯 Kotlin SentencePieceTokenizer）===
+    implementation(libs.litertlm)
 
-    // ✅ 已移除：ai.djl.sentencepiece:sentencepiece
-    //    原因：该库仅含 Linux x86_64 原生 JNI，不支持 Android ARM。
-    //    替代方案：纯 Kotlin SentencePieceTokenizer（无 JNI 依赖）。
+    // ✅ 已移除：com.google.ai.edge.litert:litert / litert-support（随旧 .tflite 路径一并退役）
+    // ✅ 已移除：ai.djl.sentencepiece:sentencepiece（仅含 Linux x86_64 JNI，不支持 Android ARM）
 }

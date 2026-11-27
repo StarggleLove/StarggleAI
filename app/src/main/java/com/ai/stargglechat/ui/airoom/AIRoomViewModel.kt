@@ -143,14 +143,11 @@ class AIRoomViewModel(application: Application) : AndroidViewModel(application) 
     private val roomAdventureCallService = com.ai.stargglechat.network.service.RoomAdventureCallService(
         userInfoRepo, llmConfigResolver
     )
-    // RAG语义检索引擎（TFLite本地模型，零API费用；模型文件缺失时自动降级）
+    // RAG语义检索引擎（本地 litertlm 模型，零API费用；进程级单例）
+    // 引擎未就绪/初始化失败时 embed 抛 EmbeddingUnavailableException，AdventureAgentService
+    // 各调用点的 try/catch 自动降级为无 RAG——与旧的 null 降级语义等价
     private val embeddingService by lazy {
-        try {
-            com.ai.stargglechat.embedding.EmbeddingService(getApplication())
-        } catch (e: Exception) {
-            android.util.Log.w("AIRoomVM", "EmbeddingService init failed, RAG semantic search disabled: ${e.message}")
-            null
-        }
+        com.ai.stargglechat.embedding.EmbeddingService.getInstance(getApplication()).also { it.warmUp() }
     }
     private val adventureAgentService = AdventureAgentService(
         roomAdventureCallService, roomAdventureService,
