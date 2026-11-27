@@ -1,4 +1,4 @@
-# StarggleChat App 功能清单
+# StarggleAI 功能清单
 
 > 统计目录: `app/src/main/java/com/ai/stargglechat/`
 > 统计日期: 2026-07-06
@@ -7,7 +7,7 @@
 
 ## 一、App 概览
 
-StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角色对话、多人房间群聊、多 AI 厂商模型切换、TTS 语音合成、本地向量嵌入、角色卡导入导出等功能。
+StarggleAI 是一套**多角色 AI 对话训练应用**，支持单角色会话、多角色会话室、多 AI 厂商模型切换、TTS 语音合成、本地向量嵌入、角色卡导入导出等功能。
 
 - **架构**: MVVM (Jetpack Compose + Room + Retrofit)
 - **数据库**: Room (v5, 31 张表, 29 个 DAO)
@@ -20,12 +20,12 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 
 ### 1. AIItemScreen — 首页/探索页
 - **角色广场** (RoleExploreScreen): 浏览和搜索公开角色卡
-- **房间广场** (RoomExploreScreen): 浏览和搜索公开群聊房间
-- **我的消息** (MyChatsScreen): 个人角色/房间聊天历史列表
+- **房间广场** (RoomExploreScreen): 浏览和搜索公开多人会话房间
+- **我的消息** (MyChatsScreen): 个人角色/房间会话历史列表
 - **我的资产** (PersonalItemsScreen): 管理个人拥有的角色和房间
 - 登录/注册对话框 (AuthDialog)
 
-### 2. ChatScreen — 1v1 角色聊天页
+### 2. ChatScreen — 单角色会话页
 - 消息列表（用户/AI 气泡）
 - AI 流式回复实时展示
 - 开场白展示（可编辑）
@@ -44,7 +44,7 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 - 场景类型设置（公开/私有）
 - 场景级回复长度控制
 
-### 4. AIRoomScreen — 群聊房间页
+### 4. AIRoomScreen — 多角色会话房间页
 - 多角色消息列表（头像标识发言人）
 - 点击角色头像触发指定角色发言
 - 流式房间回复
@@ -80,7 +80,7 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 
 ### 7. AIUserScreen — 用户设置页
 - 用户信息展示/编辑（头像、名称、基本信息）
-- 系统设定（角色扮演指令）
+- 系统设定（角色对话指令）
 - 强制设定（Compulsory Settings）
 - 回复长度限制
 - 角色卡导入
@@ -97,13 +97,13 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 
 ## 三、核心功能模块
 
-### 1. AI 聊天 — 流式 & 非流式
+### 1. AI 对话 — 流式 & 非流式
 
 | 服务 | 文件 | 说明 |
 |------|------|------|
 | CallModelStreamService | `network/service/CallModelStreamService.kt` | 多厂商流式 SSE 调用 |
 | DeepSeekService | `network/service/DeepSeekService.kt` | 非流式 REST 调用（用于摘要和建议） |
-| ChatStreamService | `data/service/ChatStreamService.kt` | 聊天流式核心编排 |
+| ChatStreamService | `data/service/ChatStreamService.kt` | 会话流式核心编排 |
 | RoomAdventureCallService | `network/service/RoomAdventureCallService.kt` | 冒险模式 API 调用（流式+非流式、tool_calls 解析、messages 操作、三路异步提取） |
 | ChatCompletionUrlBuilder | `network/service/ChatCompletionUrlBuilder.kt` | 多厂商 URL 构建器 |
 
@@ -118,7 +118,7 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 - **StarggleAPI** — 自建 API，支持 JSON 结构化输出
 - **OpenRouter** — 支持 JSON 结构化输出
 
-### 2. 多角色房间群聊
+### 2. 多角色房间会话
 
 | 服务 | 说明 |
 |------|------|
@@ -126,7 +126,7 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 | AIRoomViewModel | 房间会话管理、场景切换、消息加载 |
 | RoomMemberRepository | 房间成员管理 |
 
-聊天模式：
+输出模式：
 - **Mode 0**: 常规文本模式
 - **Mode 2**: JSON 结构化输出模式（角色行为/对话分离，支持旁白自动化）
 
@@ -169,7 +169,7 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 - 导入：解析 PNG 角色卡元数据
 - 实现在 `CharacterCardService`
 
-### 8. 聊天记录导入/导出
+### 8. 会话记录导入/导出
 
 - 格式：JSON
 - 支持对话历史 + 角色感知记忆
@@ -206,7 +206,7 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 
 ### 13. 提示词工程 (Prompt Engineering)
 
-- 实现在 `PromptBuilder`: 系统提示词构建（含角色扮演、小说创作两种风格），角色行为一致性提示词（独立人格、拒绝与引导），DeepSeek 专属规则，对话上下文构建，精炼触发逻辑，旁白提示词，说书人模式 (`setDarkCatData`)
+- 实现在 `PromptBuilder`: 系统提示词构建（含角色对话、小说创作两种风格），角色行为一致性提示词（独立人格、拒绝与引导），DeepSeek 专属规则，对话上下文构建，精炼触发逻辑，旁白提示词，说书人模式 (`setDarkCatData`)
 - 实现在 `AiUtils`: 历史构建，Token 估算，文本截断
 - 实现在 `DealJsonSchema`: JSON Schema 生成与校验修复
 
@@ -228,7 +228,7 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 |---|------|------|
 | 1 | `ai_model_info` | AI 模型配置（模型名、类型、思考模式、流式等） |
 | 2 | `ai_switch` | 功能开关 (key/value) |
-| 3 | `chat_summary_info` | 聊天摘要精炼追踪 |
+| 3 | `chat_summary_info` | 会话摘要精炼追踪 |
 | 4 | `company_info` | AI 厂商信息（名称、URL、API Key） |
 | 5 | `embedding_vector` | 存储的嵌入向量 (计划/遗留) |
 | 6 | `emotion_vector_info` | 预计算情绪向量 (768维, 15类) |
@@ -237,11 +237,11 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 | 9 | `role_tts_voice` | 角色 TTS 语音分配 |
 | 10 | `room_card` | 房间卡定义 |
 | 11 | `room_card_scene` | 房间场景变体 |
-| 12 | `room_dialogue_history` | 房间聊天消息记录（含 chat_no、playerSnapshot、summaryContent、foreshadowing 等字段） |
+| 12 | `room_dialogue_history` | 房间会话消息记录（含 chat_no、playerSnapshot、summaryContent、foreshadowing 等字段） |
 | 13 | `room_dialogue_history_summary` | 房间对话摘要 |
 | 14 | `room_members` | 房间成员关联 |
 | 15 | `tts_task` | TTS 合成任务缓存 |
-| 16 | `user_dialogue_history` | 1v1 聊天消息记录（含向量嵌入字段） |
+| 16 | `user_dialogue_history` | 单角色会话消息记录（含向量嵌入字段） |
 | 17 | `user_dialogue_history_summary` | 1v1 对话摘要 |
 | 18 | `user_info` | 用户账号信息 |
 | 19 | `user_possible_dialogue` | 建议回复 |
@@ -310,9 +310,9 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 | AuthService | 登录注册认证 |
 | AvatarService | 头像上传缓存 |
 | CharacterCardService | 角色卡 PNG 导入导出 |
-| CharacterHistoryService | 聊天记录导入导出 |
+| CharacterHistoryService | 会话记录导入导出 |
 | ChatDealService | 消息编辑/撤回 |
-| ChatStreamService | 聊天流式核心编排（含 JSON 模式） |
+| ChatStreamService | 会话流式核心编排（含 JSON 模式） |
 | ChatTTSService | TTS 合成编排 |
 | CompanyManageService | 厂商管理 |
 | RoleBackgroundImgService | 角色背景图管理 |
@@ -340,10 +340,10 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 | 认证 | verifyPassword, register | 登录注册 |
 | 角色卡 | getRoleCard, saveData, deleteRoleCard, getAllCharacter, searchRoleCardList | 角色卡管理 |
 | 角色场景 | getScene, saveScene, deleteScene | 场景管理 |
-| 房间 | getRoomInfo, searchRoomCardList, getRoomMembers, getRoomStart, sendToRoom, getRoomHistory | 房间群聊 |
-| 对话 | getHistory, sendMessagePre, updateMessage, getCancel, regeneratePre | 聊天消息 |
+| 房间 | getRoomInfo, searchRoomCardList, getRoomMembers, getRoomStart, sendToRoom, getRoomHistory | 房间多角色会话 |
+| 对话 | getHistory, sendMessagePre, updateMessage, getCancel, regeneratePre | 会话消息 |
 | 角色卡文件 | generatePNG, importCharacterCard | PNG 导入导出 |
-| 聊天记录 | exportDialogueHistory, importDialogueHistory | 历史导入导出 |
+| 会话记录 | exportDialogueHistory, importDialogueHistory | 历史导入导出 |
 | 背景图 | getRoleBackgroundImg, uploadBackgroundImage | 背景图片 |
 | 头像 | uploadAvatar, uploadRoleAvatar | 头像上传 |
 | TTS | synthesizeSpeech | 语音合成 |
@@ -379,9 +379,9 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 | ViewModel | 页面 | 核心职责 |
 |-----------|------|----------|
 | AIItemViewModel | 首页/探索 | 标签页状态、角色/房间列表、登录流程、角色卡导入 |
-| ChatViewModel | 1v1 聊天 | 聊天会话全生命周期、流式接收、消息操作、TTS、记忆精炼、JSON 解析 |
+| ChatViewModel | 单角色会话 | 会话全生命周期、流式接收、消息操作、TTS、记忆精炼、JSON 解析 |
 | AIListViewModel | 角色编辑 | 角色卡数据、场景管理/克隆、头像上传、TTS 测试、导出 |
-| AIRoomViewModel | 房间群聊 | 房间数据、消息发送、AI 路由、旁白控制、场景管理、分页加载 |
+| AIRoomViewModel | 房间多角色会话 | 房间数据、消息发送、AI 路由、旁白控制、场景管理、分页加载 |
 | AIRoomItemViewModel | 房间编辑 | 房间卡字段、头像、场景、删除 |
 | AIRoomRoleSettingViewModel | 成员管理 | 角色列表、搜索、成员添加/移除 |
 | AIUserViewModel | 用户设置 | 用户信息、系统设定、强制设定、头像、登出 |
@@ -411,9 +411,9 @@ StarggleChat 是一款**多角色 AI 角色扮演聊天应用**，支持 1v1 角
 | `ui/util/` | 图片路径工具 (1 文件) |
 | `ui/webview/` | WebView Fragment (1 文件) |
 | `ui/aiitem/` | 首页及其子页面 (7 文件) |
-| `ui/chat/` | 1v1 聊天 (4 文件) |
+| `ui/chat/` | 单角色会话 (4 文件) |
 | `ui/ailist/` | 角色编辑 (2 文件) |
-| `ui/airoom/` | 房间群聊 (6 文件) |
+| `ui/airoom/` | 房间多角色会话 (6 文件) |
 | `ui/aiuser/` | 用户设置 (2 文件) |
 | `ui/modelmanage/` | 模型管理 (2 文件) |
 | `ui/company/` | 厂商管理 (2 文件) |
