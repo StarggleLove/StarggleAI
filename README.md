@@ -61,6 +61,7 @@ app/src/main/java/com/ai/stargglechat/
 - **反调试监控仅在 release 构建（非 debuggable）下启动**；检测到调试器 attach 时进程会自杀。debug 构建完全不受影响，Java/Kotlin 层可正常断点调试，但 native 层调试会因 ptrace 自占无法 attach。
 - **运行环境检测**（模拟器/Root/Xposed）仅返回位掩码并打日志，不拦截、不降级。
 - **完整性校验**的期望值为哨兵（全零），默认跳过校验，自构建不会误报。
+- **提示词加密**（`prompt_blobs.h` + native 解密）定位为防篡改混淆：密钥与解密逻辑均随源码公开，**不构成保密措施**，仅为保持与维护者构建产物行为一致而保留。
 - 若你 fork 本项目，可以按需移除整个 native 安全模块（同步删除 `CMakeLists.txt` 对应源文件与 `StarggleChatApp` 中的启动调用即可，Kotlin 层对该模块的引用集中在 `com.ai.stargglechat.native` 包）。
 
 ## 贡献

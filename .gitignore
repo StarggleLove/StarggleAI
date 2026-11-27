@@ -31,9 +31,6 @@ local.properties
 .claudeignore
 CLAUDE.md
 
-# Phase 2 安全加固：自动生成的加密提示词 blob（由 tools/encrypt_prompts.js 生成）
-app/src/main/cpp/prompt_blobs.h
-
 # 系统文件
 .DS_Store
 Thumbs.db
@@ -46,3 +43,6 @@ tools/
 *.keystore
 __pycache__/
 *.pyc
+
+# 构建产物（release 输出、基线档案）
+app/release/
