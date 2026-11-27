@@ -37,6 +37,9 @@ class AIUserViewModel(application: Application) : AndroidViewModel(application) 
     private val userDialogueHistoryRepo = UserDialogueHistoryRepository(db.userDialogueHistoryDao())
     private val userDialogueHistorySummaryRepo = UserDialogueHistorySummaryRepository(db.userDialogueHistorySummaryDao())
     private val chatSummaryInfoRepo = ChatSummaryInfoRepository(db.chatSummaryInfoDao())
+    private val lorebookRepo = LorebookRepository(db.lorebookDao())
+    private val lorebookEntryRepo = LorebookEntryRepository(db.lorebookEntryDao())
+    private val lorebookService = LorebookService(lorebookRepo, lorebookEntryRepo)
 
     // Services
     private val userInfoService = UserInfoService(userInfoRepo)
@@ -51,7 +54,7 @@ class AIUserViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
     private val characterCardService = CharacterCardService(getApplication(), roleCardRepo,
-        roleCardSceneRepo)
+        roleCardSceneRepo, lorebookService)
 
     private val prefs = getApplication<Application>().getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
     private val identityStore = StarggleChatApp.instance.identityStore

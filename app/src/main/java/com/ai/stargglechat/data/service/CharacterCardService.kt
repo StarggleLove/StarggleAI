@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.util.Base64
 import com.ai.stargglechat.config.AppLogger
+import com.ai.stargglechat.data.local.entity.LorebookEntryEntity
 import com.ai.stargglechat.data.local.entity.RoleCardEntity
 import com.ai.stargglechat.data.local.entity.RoleCardSceneEntity
 import com.ai.stargglechat.data.repository.RoleCardRepository
@@ -38,7 +39,31 @@ data class ImportedCharacterCard(
     val dialogueScene: String,
     val openingLine: String,
     val specialContentSupplement: String,
+    val personality: String? = null,
+    val mesExample: String? = null,
+    val postHistoryInstructions: String? = null,
+    val alternateGreetings: List<String> = emptyList(),
+    val lorebook: LorebookImportPayload? = null,
     val avatarPngBytes: ByteArray? = null
+)
+
+/**
+ * 解析出的世界书（不进 RoleCardEntity，由导入流程建书落库）。
+ */
+data class LorebookImportPayload(
+    val name: String?,
+    val entries: List<LorebookEntryEntity>
+)
+
+/**
+ * convertFromCharacterData 的旁路产物：V2/V3 字段中不落在角色卡实体上的部分。
+ */
+internal data class CardExtras(
+    val personality: String? = null,
+    val mesExample: String? = null,
+    val postHistoryInstructions: String? = null,
+    val alternateGreetings: List<String> = emptyList(),
+    val lorebook: LorebookImportPayload? = null
 )
 
 /**
@@ -48,12 +73,19 @@ data class ImportedCharacterCard(
 class CharacterCardService(
     private val context: Context,
     private val roleCardRepo: RoleCardRepository,
-    private val sceneRepo: RoleCardSceneRepository
+    private val sceneRepo: RoleCardSceneRepository,
+    private val lorebookService: LorebookService? = null
 ) {
     private val snowflakeIdGenerator = SnowflakeIdGenerator(datacenterId = 0, workerId = 0)
 
     companion object {
         private const val TAG = "CharacterCardService"
+
+        /** PNG 文本块可携带角色卡的 keyword 全集 */
+        private val CARD_CHUNK_KEYWORDS = setOf("chara", "character", "data", "tavernai", "ccv3")
+
+        /** 角色 JSON 选取优先级：V3 卡（ccv3）优先，ST 导出同时写 chara + ccv3 */
+        private val CARD_CHUNK_PRIORITY = listOf("ccv3", "chara", "character", "data", "tavernai")
     }
 
     /** 默认头像保存目录 */
@@ -78,7 +110,9 @@ class CharacterCardService(
                 val (characterJson, avatarBitmap) = parsePngCard(pngBytes)
                     ?: return@withContext Result.failure(IllegalArgumentException("无法从PNG中提取角色数据"))
 
-                var roleCard = convertFromCharacterData(characterJson, userId)
+                val parsed = convertFromCharacterData(characterJson, userId)
+                var roleCard = parsed.first
+                val extras = parsed.second
                 if (roleCard.roleName.isBlank()) {
                     return@withContext Result.failure(IllegalArgumentException("角色名称为空"))
                 }
@@ -100,17 +134,29 @@ class CharacterCardService(
                 // 保存角色
                 roleCardRepo.createRole(roleCard)
 
-                // 创建默认场景
+                // 创建默认场景（备选开场白随场景落库）
                 val scene = sceneRepo.createSceneFromRole(
                     userId = userId,
                     roleId = roleCard.roleId,
                     dialogueScene = roleCard.dialogueScene,
                     openingLine = roleCard.openingLine,
+                    alternateGreetings = extras.alternateGreetings
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { JSONArray(it).toString() },
                     userPerception = roleCard.userPerception,
                     sceneType = roleCard.sceneType,
                     specialContentSupplement = roleCard.specialContentSupplement,
                     roleBackImg = null
                 )
+
+                // 世界书：角色落库（roleId 已定型）后建书；失败不阻断角色导入
+                extras.lorebook?.let { payload ->
+                    try {
+                        lorebookService?.createBookForRole(userId, roleCard.roleId, payload.name, payload.entries)
+                    } catch (e: Exception) {
+                        AppLogger.e(TAG, "导入世界书失败", e)
+                    }
+                }
 
                 val resultMap = mapOf(
                     "success" to true,
@@ -145,7 +191,9 @@ class CharacterCardService(
                 val characterData = JSONObject(jsonString)
                 val avatarBitmap = extractAvatarFromJson(characterData)?.let { decodeBase64Image(it) }
 
-                var roleCard = convertFromCharacterData(characterData, userId)
+                val parsed = convertFromCharacterData(characterData, userId)
+                var roleCard = parsed.first
+                val extras = parsed.second
                 if (roleCard.roleName.isBlank()) {
                     return@withContext Result.failure(IllegalArgumentException("角色名称为空"))
                 }
@@ -167,17 +215,29 @@ class CharacterCardService(
                 // 保存角色
                 roleCardRepo.createRole(roleCard)
 
-                // 创建默认场景
+                // 创建默认场景（备选开场白随场景落库）
                 val scene = sceneRepo.createSceneFromRole(
                     userId = userId,
                     roleId = roleCard.roleId,
                     dialogueScene = roleCard.dialogueScene,
                     openingLine = roleCard.openingLine,
+                    alternateGreetings = extras.alternateGreetings
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { JSONArray(it).toString() },
                     userPerception = roleCard.userPerception,
                     sceneType = roleCard.sceneType,
                     specialContentSupplement = roleCard.specialContentSupplement,
                     roleBackImg = null
                 )
+
+                // 世界书：角色落库（roleId 已定型）后建书；失败不阻断角色导入
+                extras.lorebook?.let { payload ->
+                    try {
+                        lorebookService?.createBookForRole(userId, roleCard.roleId, payload.name, payload.entries)
+                    } catch (e: Exception) {
+                        AppLogger.e(TAG, "导入世界书失败", e)
+                    }
+                }
 
                 val resultMap = mapOf(
                     "success" to true,
@@ -232,7 +292,9 @@ class CharacterCardService(
                 avatarBitmap = base64Avatar?.let { decodeBase64Image(it) }
             }
 
-            val entity = convertFromCharacterData(characterJson, "")
+            val parsed = convertFromCharacterData(characterJson, "")
+            val entity = parsed.first
+            val extras = parsed.second
             if (entity.roleName.isBlank()) {
                 return@withContext Result.failure(IllegalArgumentException("角色名称为空"))
             }
@@ -251,6 +313,11 @@ class CharacterCardService(
                     dialogueScene = entity.dialogueScene.orEmpty(),
                     openingLine = entity.openingLine.orEmpty(),
                     specialContentSupplement = entity.specialContentSupplement.orEmpty(),
+                    personality = extras.personality,
+                    mesExample = extras.mesExample,
+                    postHistoryInstructions = extras.postHistoryInstructions,
+                    alternateGreetings = extras.alternateGreetings,
+                    lorebook = extras.lorebook,
                     avatarPngBytes = avatarBytes
                 )
             )
@@ -283,7 +350,13 @@ class CharacterCardService(
                 }
 
                 val avatarBitmap = loadAvatarBitmap(role.roleHeadImg ?: "")
-                val characterData = convertToCharacterData(role, scene)
+                val lorebookEntries = try {
+                    lorebookService?.getEntriesForExport(roleId, userId) ?: emptyList()
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "查询世界书条目失败，导出将不含世界书", e)
+                    emptyList()
+                }
+                val characterData = convertToCharacterData(role, scene, lorebookEntries)
                 val characterJson = characterData.toString()
                 val pngBytes = generatePngWithCharacterData(avatarBitmap, characterJson)
                 Result.success(pngBytes)
@@ -319,8 +392,8 @@ class CharacterCardService(
      * 从PNG字节中提取角色卡JSON数据
      */
     private fun extractCharacterCardFromPng(pngBytes: ByteArray): JSONObject? {
-        // 方法1：标准tEXt/zTXt块解析
-        val textChunkContent = extractStandardTextChunks(pngBytes)
+        // 方法1：标准tEXt/zTXt块解析（ccv3 优先，兼容 ST 双 chunk 导出）
+        val textChunkContent = resolveCardJson(extractAllTextChunks(pngBytes))
         if (textChunkContent != null) {
             return try { JSONObject(textChunkContent) } catch (e: Exception) {
                 AppLogger.e(TAG, "解析tEXt块JSON失败", e)
@@ -350,7 +423,9 @@ class CharacterCardService(
         }
     }
 
-    private fun extractStandardTextChunks(pngBytes: ByteArray): String? {
+    /** 收集 PNG 中全部携带角色卡的文本块：keyword(lowercase) -> 解码后内容 */
+    private fun extractAllTextChunks(pngBytes: ByteArray): Map<String, String> {
+        val result = mutableMapOf<String, String>()
         var pos = 8
         while (pos + 12 <= pngBytes.size) {
             val chunkLen = byteArrayToInt(pngBytes, pos)
@@ -362,36 +437,66 @@ class CharacterCardService(
             if (chunkType == "tEXt" || chunkType == "zTXt") {
                 val nullPos = findByte(pngBytes, 0.toByte(), dataStart, dataEnd)
                 if (nullPos != -1) {
-                    val keyword = String(pngBytes, dataStart, nullPos - dataStart, Charsets.ISO_8859_1)
-                    if (keyword.lowercase() in listOf("chara", "character", "data", "tavernai")) {
-                        if (chunkType == "zTXt") {
-                            // 解压缩
-                            val compressedData = pngBytes.copyOfRange(nullPos + 2, dataEnd)
-                            val inflater = Inflater()
-                            inflater.setInput(compressedData)
-                            val output = ByteArray(chunkLen)
-                            val resultLen = inflater.inflate(output)
-                            inflater.end()
-                            return String(output, 0, resultLen, Charsets.UTF_8)
-                        } else {
-                            val contentBytes = pngBytes.copyOfRange(nullPos + 1, dataEnd)
-                            val content = String(contentBytes, Charsets.ISO_8859_1)
-                            // 尝试Base64解码
-                            if (content.startsWith("eyJ")) {
-                                try {
-                                    val decoded = Base64.decode(content, Base64.DEFAULT)
-                                    return String(decoded, Charsets.UTF_8)
-                                } catch (e: Exception) {
-                                    AppLogger.e(TAG, "tEXt块Base64解码失败", e)
-                                }
-                            }
-                            return content
+                    val keyword = String(pngBytes, dataStart, nullPos - dataStart, Charsets.ISO_8859_1).lowercase()
+                    if (keyword in CARD_CHUNK_KEYWORDS) {
+                        val content = decodeChunkContent(pngBytes, chunkType, nullPos + 1, dataEnd, chunkLen)
+                        if (content != null && !result.containsKey(keyword)) {
+                            result[keyword] = content
                         }
                     }
                 }
             }
             if (chunkType == "IEND") break
             pos = dataEnd + 4 // CRC
+        }
+        return result
+    }
+
+    private fun decodeChunkContent(
+        pngBytes: ByteArray,
+        chunkType: String,
+        contentStart: Int,
+        dataEnd: Int,
+        chunkLen: Int
+    ): String? {
+        return try {
+            if (chunkType == "zTXt") {
+                // zTXt：null 分隔符 + 压缩方法字节之后为压缩数据；解压结果可能远大于块长
+                val compressedData = pngBytes.copyOfRange(contentStart + 1, dataEnd)
+                val inflater = Inflater()
+                inflater.setInput(compressedData)
+                val output = ByteArray(maxOf(chunkLen * 4, 65536))
+                val resultLen = inflater.inflate(output)
+                inflater.end()
+                String(output, 0, resultLen, Charsets.UTF_8)
+            } else {
+                val content = String(pngBytes.copyOfRange(contentStart, dataEnd), Charsets.ISO_8859_1)
+                // 尝试Base64解码
+                if (content.startsWith("eyJ")) {
+                    try {
+                        String(Base64.decode(content, Base64.DEFAULT), Charsets.UTF_8)
+                    } catch (e: Exception) {
+                        AppLogger.e(TAG, "tEXt块Base64解码失败", e)
+                        content
+                    }
+                } else {
+                    content
+                }
+            }
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "PNG文本块解码失败", e)
+            null
+        }
+    }
+
+    /**
+     * 按优先级选取角色卡 JSON：ccv3(V3) > chara > character > data > tavernai。
+     * 纯逻辑（internal），供单测验证 V3 优先语义。
+     */
+    internal fun resolveCardJson(chunks: Map<String, String>): String? {
+        for (keyword in CARD_CHUNK_PRIORITY) {
+            val content = chunks[keyword]?.trim() ?: continue
+            if (content.startsWith("{")) return content
         }
         return null
     }
@@ -467,9 +572,15 @@ class CharacterCardService(
 
     // ==================== 数据转换辅助 ====================
     /**
-     * 从CharacterData（JSONObject）转换为RoleCardEntity
+     * 从CharacterData（JSONObject）转换为 RoleCardEntity + 旁路字段（V2/V3 扩展）。
+     * personality / mes_example / post_history_instructions 落角色卡实体；
+     * character_book / alternate_greetings 不进实体，由导入流程分别建书/落场景。
+     * character_book 两级回退：data 内 → 根节点（兼容 V1 平铺卡）。
      */
-    private fun convertFromCharacterData(characterData: JSONObject, userId: String): RoleCardEntity {
+    internal fun convertFromCharacterData(
+        characterData: JSONObject,
+        userId: String
+    ): Pair<RoleCardEntity, CardExtras> {
         val data = characterData.optJSONObject("data") ?: characterData
 
         val roleName = data.optString("name").ifBlank { characterData.optString("name", "未命名角色") }
@@ -478,6 +589,18 @@ class CharacterCardService(
         val openingLine = data.optString("first_mes").ifBlank { characterData.optString("first_mes", "") }
         val userPerception = data.optString("system_prompt").ifBlank { characterData.optString("system_prompt", "") }
         val specialContent = data.optString("creator_notes").ifBlank { characterData.optString("creator_notes", "") }
+
+        // V2/V3 补全字段
+        val personality = data.optString("personality").ifBlank { characterData.optString("personality", "") }
+        val mesExample = data.optString("mes_example").ifBlank { characterData.optString("mes_example", "") }
+        val postHistory = data.optString("post_history_instructions")
+            .ifBlank { characterData.optString("post_history_instructions", "") }
+        val alternateGreetings = optStringArray(data, "alternate_greetings")
+            ?: optStringArray(characterData, "alternate_greetings")
+            ?: emptyList()
+        val bookJson = data.optJSONObject("character_book")
+            ?: characterData.optJSONObject("character_book")
+        val lorebook = bookJson?.let { parseCharacterBook(it) }
 
         val extensions = data.optJSONObject("extensions") ?: characterData.optJSONObject("extensions")
         val metadata = extensions?.optJSONObject("role_metadata")
@@ -494,7 +617,7 @@ class CharacterCardService(
 
         val sceneType = metadata?.optString("scene_type", "private") ?: "private"
 
-        return RoleCardEntity(
+        val entity = RoleCardEntity(
             roleId = snowflakeIdGenerator.nextIdString(),
             userId = userId,
             roleName = roleName,
@@ -507,42 +630,182 @@ class CharacterCardService(
             userPerception = userPerception,
             sceneType = sceneType,
             specialContentSupplement = specialContent,
+            personality = personality.takeIf { it.isNotBlank() },
+            mesExample = mesExample.takeIf { it.isNotBlank() },
+            postHistoryInstructions = postHistory.takeIf { it.isNotBlank() },
             voiceType = null
+        )
+        return entity to CardExtras(
+            personality = entity.personality,
+            mesExample = entity.mesExample,
+            postHistoryInstructions = entity.postHistoryInstructions,
+            alternateGreetings = alternateGreetings,
+            lorebook = lorebook
         )
     }
 
-    private fun convertToCharacterData(role: RoleCardEntity, scene: RoleCardSceneEntity): JSONObject {
-        val root = JSONObject()
-        root.put("spec", "chara_card_v2")
-        root.put("spec_version", "2.0")
-        root.put("name", role.roleName)
-        root.put("description", role.customContent ?: "")
-        root.put("personality", "")
+    /** 读取字符串数组字段（缺失返回 null） */
+    private fun optStringArray(obj: JSONObject, key: String): List<String>? {
+        val arr = obj.optJSONArray(key) ?: return null
+        return (0 until arr.length()).mapNotNull { i -> arr.opt(i) as? String }
+    }
+
+    /** 布尔宽松解析：兼容 Boolean / "true" / 1（ST 各导出器的写法差异） */
+    private fun optLooseBoolean(obj: JSONObject, key: String, default: Boolean): Boolean {
+        return when (val value = obj.opt(key)) {
+            is Boolean -> value
+            is String -> value.equals("true", ignoreCase = true) || value == "1"
+            is Int -> value != 0
+            is Long -> value != 0L
+            else -> default
+        }
+    }
+
+    /** keys 字段兼容数组与逗号分隔字符串 */
+    private fun optStringList(obj: JSONObject, key: String): List<String> {
+        return when (val value = obj.opt(key)) {
+            is JSONArray -> (0 until value.length()).mapNotNull { i -> value.opt(i) as? String }
+                .map { it.trim() }.filter { it.isNotEmpty() }
+            is String -> value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            else -> emptyList()
+        }
+    }
+
+    /**
+     * 解析 ST character_book：entries 同时兼容对象 {"0":{...}} 与数组两种形态
+     * （ST 导出为对象形态，社区部分工具为数组形态）。
+     */
+    internal fun parseCharacterBook(book: JSONObject): LorebookImportPayload {
+        val entriesJson = book.opt("entries")
+        val rawItems: List<Any?> = when (entriesJson) {
+            is JSONObject -> {
+                val names = mutableListOf<String>()
+                entriesJson.keys().forEach { names.add(it) }
+                names.map { entriesJson.opt(it) }
+            }
+            is JSONArray -> (0 until entriesJson.length()).map { entriesJson.opt(it) }
+            else -> emptyList()
+        }
+        val entries = rawItems.mapNotNull { it as? JSONObject }.map { parseBookEntry(it) }
+        return LorebookImportPayload(
+            name = book.optString("name").takeIf { it.isNotBlank() },
+            entries = entries
+        )
+    }
+
+    private fun parseBookEntry(obj: JSONObject): LorebookEntryEntity {
+        val position = obj.optString("position", "before_char")
+        return LorebookEntryEntity(
+            entryId = "",   // 落库时由仓库补雪花 ID
+            lorebookId = "",
+            userId = "",
+            keys = optStringList(obj, "keys").joinToString(","),
+            secondaryKeys = optStringList(obj, "secondary_keys").joinToString(",").takeIf { it.isNotEmpty() },
+            content = obj.optString("content"),
+            enabled = optLooseBoolean(obj, "enabled", default = true),
+            insertionOrder = obj.optInt("insertion_order", 100),
+            priority = obj.optInt("priority", 10),
+            constant = optLooseBoolean(obj, "constant", default = false),
+            selective = optLooseBoolean(obj, "selective", default = false),
+            caseSensitive = optLooseBoolean(obj, "case_sensitive", default = false),
+            position = if (position == "before_char" || position == "after_char") position else "before_char",
+            comment = obj.optString("comment").takeIf { it.isNotBlank() }
+                ?: obj.optString("name").takeIf { it.isNotBlank() }
+        )
+    }
+
+    /**
+     * 导出为规范嵌套 V2 结构（root{spec, spec_version, data{...}}），
+     * 全字段写真实值，配合 convertFromCharacterData 构成无损往返。
+     */
+    internal fun convertToCharacterData(
+        role: RoleCardEntity,
+        scene: RoleCardSceneEntity,
+        lorebookEntries: List<LorebookEntryEntity> = emptyList()
+    ): JSONObject {
+        val data = JSONObject()
+        data.put("name", role.roleName)
+        data.put("description", role.customContent ?: "")
+        data.put("personality", role.personality ?: "")
         // 场景覆盖的字段
-        root.put("scenario", scene.dialogueScene ?: role.dialogueScene ?: "")
-        root.put("first_mes", scene.openingLine ?: role.openingLine ?: "")
-        root.put("creator_notes", scene.specialContentSupplement ?: role.specialContentSupplement ?: "")
-        root.put("system_prompt", scene.userPerception ?: role.userPerception ?: "")
-        root.put("post_history_instructions", "")
-        root.put("mes_example", "")
-        root.put("creator", role.userId)
-        root.put("character_version", "v2")
-        root.put("alternate_greetings", JSONArray())
-        root.put("tags", JSONArray().apply {
+        data.put("scenario", scene.dialogueScene ?: role.dialogueScene ?: "")
+        data.put("first_mes", scene.openingLine ?: role.openingLine ?: "")
+        data.put("creator_notes", scene.specialContentSupplement ?: role.specialContentSupplement ?: "")
+        data.put("system_prompt", scene.userPerception ?: role.userPerception ?: "")
+        data.put("post_history_instructions", role.postHistoryInstructions ?: "")
+        data.put("mes_example", role.mesExample ?: "")
+        data.put("creator", role.userId)
+        data.put("character_version", "v2")
+        data.put("alternate_greetings", JSONArray().apply {
+            parseGreetings(scene.alternateGreetings).forEach { put(it) }
+        })
+        data.put("tags", JSONArray().apply {
             put(role.roleSex)
             put("age:${role.roleAge}")
             put(role.sceneType)
         })
-        val extensions = JSONObject()
-        extensions.put("role_metadata", JSONObject().apply {
-            put("role_id", role.roleId)
-            put("role_sex", role.roleSex)
-            put("role_age", role.roleAge)
-            put("scene_type", role.sceneType)
+        data.put("character_book", buildCharacterBookJson(role, lorebookEntries))
+        data.put("extensions", JSONObject().apply {
+            put("role_metadata", JSONObject().apply {
+                put("role_id", role.roleId)
+                put("role_sex", role.roleSex)
+                put("role_age", role.roleAge)
+                put("scene_type", role.sceneType)
+            })
         })
-        root.put("extensions", extensions)
-        // 注意：删除了 root.put("data", root) 这行自引用代码
+        val root = JSONObject()
+        root.put("spec", "chara_card_v2")
+        root.put("spec_version", "2.0")
+        root.put("data", data)
         return root
+    }
+
+    /** 场景表存的 JSON 数组字符串 → 字符串列表（脏数据静默降级为空） */
+    private fun parseGreetings(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i -> arr.opt(i) as? String }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** 重建 V2 character_book（entries 对象形态，ST 可直接读取） */
+    private fun buildCharacterBookJson(
+        role: RoleCardEntity,
+        entries: List<LorebookEntryEntity>
+    ): JSONObject {
+        val book = JSONObject()
+        book.put("name", "${role.roleName}的世界书")
+        book.put("description", "")
+        book.put("scan_depth", 10)
+        book.put("token_budget", LorebookMatcher.DEFAULT_CHAR_BUDGET)
+        book.put("recursive_scanning", false)
+        val entriesObj = JSONObject()
+        entries.forEachIndexed { index, entry ->
+            entriesObj.put(index.toString(), JSONObject().apply {
+                put("keys", JSONArray().apply {
+                    entry.keys.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { put(it) }
+                })
+                put("secondary_keys", JSONArray().apply {
+                    entry.secondaryKeys?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.forEach { put(it) }
+                })
+                put("content", entry.content)
+                put("enabled", entry.enabled)
+                put("insertion_order", entry.insertionOrder)
+                put("priority", entry.priority)
+                put("constant", entry.constant)
+                put("selective", entry.selective)
+                put("case_sensitive", entry.caseSensitive)
+                put("position", entry.position)
+                entry.comment?.let { put("comment", it) }
+                put("extensions", JSONObject())
+            })
+        }
+        book.put("entries", entriesObj)
+        book.put("extensions", JSONObject())
+        return book
     }
 
     // ==================== 头像处理辅助 ====================

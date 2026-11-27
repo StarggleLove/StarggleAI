@@ -290,6 +290,9 @@ class RoleCardService(
         userPerception: String,
         sceneSummary: String,
         specialContentSupplement: String,
+        personality: String?,
+        mesExample: String?,
+        postHistoryInstructions: String?,
         voiceType: String
     ): Map<String, Any> {
         // 构建角色实体
@@ -307,6 +310,9 @@ class RoleCardService(
             userPerception = userPerception,
             sceneSummary = sceneSummary,
             specialContentSupplement = specialContentSupplement,
+            personality = personality?.takeIf { it.isNotBlank() },
+            mesExample = mesExample?.takeIf { it.isNotBlank() },
+            postHistoryInstructions = postHistoryInstructions?.takeIf { it.isNotBlank() },
             voiceType = voiceType
         )
 
@@ -494,6 +500,9 @@ class RoleCardService(
             "sceneType" to role.sceneType,
             "sceneSummary" to role.sceneSummary,
             "specialContentSupplement" to role.specialContentSupplement,
+            "personality" to role.personality,
+            "mesExample" to role.mesExample,
+            "postHistoryInstructions" to role.postHistoryInstructions,
             "voiceType" to role.voiceType,
             "createdAt" to role.createdAt,
             "updatedAt" to role.updatedAt

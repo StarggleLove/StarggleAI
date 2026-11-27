@@ -73,7 +73,12 @@ data class RoleCardData(
     @SerializedName("userId") val userId: String?,
     // 保存时需要原值回传的只读字段（saveRoleData 全量覆盖写，缺失会被清空/错位）
     @SerializedName("userPerception") val userPerception: String? = null,
-    @SerializedName("sceneSummary") val sceneSummary: String? = null
+    @SerializedName("sceneSummary") val sceneSummary: String? = null,
+    // SillyTavern V2/V3 字段（v5 迁移新增）
+    @SerializedName("personality") val personality: String? = null,
+    @SerializedName("mesExample") val mesExample: String? = null,
+    @SerializedName("postHistoryInstructions") val postHistoryInstructions: String? = null,
+    @SerializedName("lorebookEntryCount") val lorebookEntryCount: Int = 0
 )
 
 // ========== 用户信息 ==========

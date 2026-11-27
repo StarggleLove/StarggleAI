@@ -66,7 +66,8 @@ class RoleCardSceneService(
         roleId: String,
         dialogueScene: String,
         openingLine: String,
-        specialContent: String
+        specialContent: String,
+        alternateGreetings: String? = null
     ): Result<Boolean> = runCatching {
         // 验证场景存在且权限
         val scene = sceneRepository.getSceneById(sceneId)
@@ -75,13 +76,14 @@ class RoleCardSceneService(
             throw SecurityException("无权修改该场景")
         }
 
-        // 更新场景（Repository 内部 upsert）
+        // 更新场景（Repository 内部 upsert；alternateGreetings 为 null 时保留原值）
         sceneRepository.saveScene(
             sceneId = sceneId,
             userId = userId,
             roleId = roleId,
             dialogueScene = dialogueScene,
             openingLine = openingLine,
+            alternateGreetings = alternateGreetings,
             specialContentSupplement = specialContent
         )
         true

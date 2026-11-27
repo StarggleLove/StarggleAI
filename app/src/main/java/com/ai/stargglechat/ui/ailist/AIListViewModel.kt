@@ -268,7 +268,10 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                     specialContentSupplement = roleMap["specialContentSupplement"] as? String,
                     userId = roleMap["userId"] as? String,
                     userPerception = roleMap["userPerception"] as? String,
-                    sceneSummary = roleMap["sceneSummary"] as? String
+                    sceneSummary = roleMap["sceneSummary"] as? String,
+                    personality = roleMap["personality"] as? String,
+                    mesExample = roleMap["mesExample"] as? String,
+                    postHistoryInstructions = roleMap["postHistoryInstructions"] as? String
                 )
                 _isOwner.value = (userId == roleMap["userId"] as? String)
             } catch (e: Exception) {
@@ -300,7 +303,10 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                     specialContentSupplement = roleMap["specialContentSupplement"] as? String,
                     userId = roleMap["userId"] as? String,
                     userPerception = roleMap["userPerception"] as? String,
-                    sceneSummary = roleMap["sceneSummary"] as? String
+                    sceneSummary = roleMap["sceneSummary"] as? String,
+                    personality = roleMap["personality"] as? String,
+                    mesExample = roleMap["mesExample"] as? String,
+                    postHistoryInstructions = roleMap["postHistoryInstructions"] as? String
                 )
                 _roleInfo.value = baseRole
                 _isOwner.value = (userId == baseRole.userId)
@@ -383,6 +389,9 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
         dialogueScene: String,
         openingLine: String,
         specialContent: String,
+        personality: String = "",
+        mesExample: String = "",
+        postHistoryInstructions: String = "",
         onSaved: ((String) -> Unit)? = null
     ) {
         // 静默校验必填项，不弹出错误提示
@@ -395,7 +404,8 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
             pendingSave = {
                 saveData(
                     roleName, roleSex, roleAge, voiceType,
-                    customContent, dialogueScene, openingLine, specialContent, onSaved
+                    customContent, dialogueScene, openingLine, specialContent,
+                    personality, mesExample, postHistoryInstructions, onSaved
                 )
             }
             return
@@ -441,6 +451,9 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                         userPerception = existing?.userPerception ?: "",
                         sceneSummary = existing?.sceneSummary ?: "",
                         specialContentSupplement = specialContent,
+                        personality = personality,
+                        mesExample = mesExample,
+                        postHistoryInstructions = postHistoryInstructions,
                         voiceType = voiceType
                     )
                     val newId = result["roleId"] as? String

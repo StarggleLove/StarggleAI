@@ -26,6 +26,7 @@ class RoleCardSceneRepository(private val dao: RoleCardSceneDao) {
         roleId: String,
         dialogueScene: String? = null,
         openingLine: String? = null,
+        alternateGreetings: String? = null,
         userPerception: String? = null,
         sceneType: String = "private",
         sceneSummary: String? = null,
@@ -39,6 +40,7 @@ class RoleCardSceneRepository(private val dao: RoleCardSceneDao) {
             roleId = roleId,
             dialogueScene = dialogueScene,
             openingLine = openingLine,
+            alternateGreetings = alternateGreetings,
             userPerception = userPerception,
             sceneType = sceneType,
             sceneSummary = sceneSummary,
@@ -60,6 +62,7 @@ class RoleCardSceneRepository(private val dao: RoleCardSceneDao) {
         roleId: String,
         dialogueScene: String? = null,
         openingLine: String? = null,
+        alternateGreetings: String? = null,
         specialContentSupplement: String? = null,
         userPerception: String? = null,
         sceneSummary: String? = null
@@ -70,6 +73,7 @@ class RoleCardSceneRepository(private val dao: RoleCardSceneDao) {
             val updated = existing.copy(
                 dialogueScene = dialogueScene ?: existing.dialogueScene,
                 openingLine = openingLine ?: existing.openingLine,
+                alternateGreetings = alternateGreetings ?: existing.alternateGreetings,   // null=保留原值
                 specialContentSupplement = specialContentSupplement ?: existing.specialContentSupplement,
                 userPerception = userPerception ?: existing.userPerception,   // 新增：支持更新
                 sceneSummary = sceneSummary ?: existing.sceneSummary,         // 新增：支持更新
@@ -83,6 +87,7 @@ class RoleCardSceneRepository(private val dao: RoleCardSceneDao) {
                 roleId = roleId,
                 dialogueScene = dialogueScene,
                 openingLine = openingLine,
+                alternateGreetings = alternateGreetings,
                 specialContentSupplement = specialContentSupplement,
                 userPerception = userPerception,           // 创建时也会写入
                 sceneSummary = sceneSummary,               // 创建时也会写入
