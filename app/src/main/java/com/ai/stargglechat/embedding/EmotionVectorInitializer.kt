@@ -45,7 +45,7 @@ class EmotionVectorInitializer(
             try {
                 // 2. 将情绪设定文本转换为语义向量
                 val vector = embeddingService.embedDocument(template.emotionSetting)
-                val vectorStr = vector.joinToString(",") { String.format("%.8f", it) }
+                val vectorStr = VectorCodec.encode(vector)
 
                 val entity = EmotionVectorInfoEntity(
                     emotionId = idGenerator.nextIdString(),

@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.flowOn
 import com.ai.stargglechat.data.model.PromptDialogueHistory
 import com.ai.stargglechat.data.util.DealJsonSchema
 import com.ai.stargglechat.embedding.EmbeddingService
+import com.ai.stargglechat.embedding.VectorCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -787,7 +788,7 @@ class ChatStreamService(
         }
 
         // ---- 存储 ----
-        val vectorStr = vector.joinToString(",") { String.format("%.8f", it) }
+        val vectorStr = VectorCodec.encode(vector)
         userDialogueHistoryRepo.update(record.copy(embeddingVector = vectorStr))
         AppLogger.d(TAG, "语义向量已存储: historyId=$historyId, 维度=${vector.size}")
     }
@@ -835,11 +836,7 @@ class ChatStreamService(
 
         for (record in records) {
             val vectorStr = record.embeddingVector ?: continue
-            val vector = try {
-                vectorStr.split(",").map { it.toFloat() }.toFloatArray()
-            } catch (e: Exception) {
-                continue
-            }
+            val vector = VectorCodec.decode(vectorStr) ?: continue
             if (vector.size != EmbeddingService.EMBEDDING_DIM) continue  // 维度校验
 
             val similarity = embeddingService.cosineSimilarity(queryVector, vector)

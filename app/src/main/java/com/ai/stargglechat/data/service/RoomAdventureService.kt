@@ -7,6 +7,7 @@ import com.ai.stargglechat.data.local.entity.adventure.*
 import com.ai.stargglechat.data.repository.RoomMemberRepository
 import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.adventure.*
+import com.ai.stargglechat.embedding.VectorCodec
 import com.ai.stargglechat.network.service.RoomAdventureCallService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -3035,7 +3036,7 @@ class RoomAdventureService(
                     val vector = try {
                         embeddingService.embedDocument(moment.text.take(256))
                     } catch (_: Exception) { return@mapNotNull null }
-                    val vectorStr = vector.joinToString(",") { String.format("%.8f", it) }
+                    val vectorStr = VectorCodec.encode(vector)
                     RoomRagIndexEntity(
                         chunkId = "",
                         roomHistoryId = roomHistoryId,

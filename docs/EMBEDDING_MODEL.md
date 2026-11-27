@@ -1,3 +1,17 @@
+# 端侧语义向量模型说明
+
+> 本文件为官方模型卡拷贝（原 assets/EmbeddingNote.txt，已移出 assets 避免打进 APK）。
+>
+> **本项目使用的模型文件**：`app/src/main/assets/embeddinggemma-2-text-270m.litertlm`
+> - 来源：https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm（gated，需登录并接受许可；国内可用 hf-mirror.com）
+> - 变体：主文件（CPU/GPU 通用版），非 `_Google_Tensor_G5` 等设备编译版
+> - 大小：164,626,432 字节
+> - SHA256：`2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`
+> - 该文件不入 git（见 app/.gitignore），本地构建前需自行下载放入 assets
+> - 加载链路：embedding/EmbeddingService.kt（LiteRT-LM EmbeddingEngine，依赖 com.google.ai.edge.litertlm:litertlm-android）
+
+---
+
 litert-community/embeddinggemma-2-text-270m-litert-lm
 Main Model Card: google/embeddinggemma-2
 

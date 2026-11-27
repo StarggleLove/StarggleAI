@@ -155,14 +155,14 @@ class MainActivity : ComponentActivity(), ChatViewModel.FileOperationCallback {
         // 获取数据库实例，进行情感向量初始化，暂时停用，向量库不是很完善。
 //        val db = AppDatabase.getInstance(this)
 //        val emotionVectorRepo = EmotionVectorInfoRepository(db.emotionVectorInfoDao())
-//        val embeddingService = EmbeddingService(this)
+//        val embeddingService = EmbeddingService.getInstance(this)
 //        val initializer = EmotionVectorInitializer(emotionVectorRepo, embeddingService)
 //
 //        lifecycleScope.launch {
 //            initializer.initIfNeeded()
 //        }
-        // embeddingService文字转语义向量测试
-//        val embeddingService = EmbeddingService(this)
+        // embeddingService文字转语义向量测试（进程级单例；后台线程调用，首次含模型拷贝与加载）
+//        val embeddingService = EmbeddingService.getInstance(this)
 //
 //        lifecycleScope.launch {
 //            val testTexts = listOf(

@@ -30,6 +30,7 @@ import com.ai.stargglechat.data.util.buildContinueNextChapterCommand
 import com.ai.stargglechat.data.util.isContinueNextChapterCommand
 import com.ai.stargglechat.data.util.isDebugSkipAsyncMessage
 import com.ai.stargglechat.embedding.EmbeddingService
+import com.ai.stargglechat.embedding.VectorCodec
 import com.ai.stargglechat.network.agent.SceneAnchor
 import com.ai.stargglechat.network.agent.TurnDirectorLiteResult
 import com.ai.stargglechat.network.service.ContentFilteredException
@@ -5105,7 +5106,7 @@ class AdventureAgentService(
                                         val vector = try {
                                             embeddingService.embedDocument("npc_memory: ${mem.memory.take(256)}")
                                         } catch (_: Exception) { continue }
-                                        val vectorStr = vector.joinToString(",") { String.format("%.8f", it) }
+                                        val vectorStr = VectorCodec.encode(vector)
                                         npcChunks.add(
                                             RoomRagIndexEntity(
                                                 chunkId = "",
@@ -6295,7 +6296,7 @@ class AdventureAgentService(
      *
      * 在AI回复成功后调用，为后续语义检索提供索引数据。
      * 嵌入策略：优先使用 summaryContent（已提炼），否则截取前150字。
-     * 使用 EmbeddingGemma-300M 本地模型，零API费用。
+     * 使用 EmbeddingGemma-2-Text-270M 本地模型（litertlm），零API费用。
      */
     private suspend fun saveDialogueEmbedding(
         roomHistoryId: Int,
@@ -6323,7 +6324,7 @@ class AdventureAgentService(
             return
         }
 
-        val vectorStr = vector.joinToString(",") { String.format("%.8f", it) }
+        val vectorStr = VectorCodec.encode(vector)
         roomDialogueHistoryRepository.update(record.copy(embeddingVector = vectorStr))
         AppLogger.d(TAG, "RAG向量已存储: roomHistoryId=$roomHistoryId, 维度=${vector.size}, textLen=${textForEmbedding.length}")
     }
@@ -6432,9 +6433,7 @@ class AdventureAgentService(
                     // 排除已出现在 sceneMemory/recentHistory 中的记录
                     if (chunk.roomHistoryId in excludeHistoryIds) continue
                     val vectorStr = chunk.embeddingVector ?: continue
-                    val vector = try {
-                        vectorStr.split(",").map { it.toFloat() }.toFloatArray()
-                    } catch (e: Exception) { continue }
+                    val vector = VectorCodec.decode(vectorStr) ?: continue
                     if (vector.size != EmbeddingService.EMBEDDING_DIM) continue
 
                     val cosineSim = es.cosineSimilarity(queryVector, vector)
@@ -6485,9 +6484,7 @@ class AdventureAgentService(
         for (record in records) {
             if (record.roomHistoryId in excludeHistoryIds) continue
             val vectorStr = record.embeddingVector ?: continue
-            val vector = try {
-                vectorStr.split(",").map { it.toFloat() }.toFloatArray()
-            } catch (e: Exception) { continue }
+            val vector = VectorCodec.decode(vectorStr) ?: continue
             if (vector.size != EmbeddingService.EMBEDDING_DIM) continue
             val similarity = es.cosineSimilarity(queryVector, vector)
             if (similarity >= minSimilarity) {
