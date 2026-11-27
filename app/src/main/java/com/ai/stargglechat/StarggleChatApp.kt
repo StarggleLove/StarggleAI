@@ -12,6 +12,7 @@ import com.ai.stargglechat.config.AppLocaleConfig
 import com.ai.stargglechat.config.AppLogger
 import com.ai.stargglechat.config.SwitchConfig
 import com.ai.stargglechat.data.local.AppDatabase
+import com.ai.stargglechat.data.local.VectorBackfillStoreImpl
 // SecureKeyMigration 已废弃：company_info 表已移除
 import com.ai.stargglechat.data.local.encryption.SecureStorage
 import com.ai.stargglechat.data.local.identity.IdentityStore
@@ -19,6 +20,7 @@ import com.ai.stargglechat.data.local.identity.SharedPreferencesIdentityStore
 import com.ai.stargglechat.data.repository.UserInfoRepository
 import com.ai.stargglechat.data.service.CleanupService
 import com.ai.stargglechat.data.service.GuestIdentityService
+import com.ai.stargglechat.embedding.EmbeddingBackfill
 import com.ai.stargglechat.embedding.EmbeddingService
 import com.ai.stargglechat.native.AntiDebug
 import com.ai.stargglechat.native.IntegrityCheck
@@ -27,6 +29,7 @@ import com.ai.stargglechat.network.NetworkMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -122,10 +125,27 @@ class StarggleChatApp : Application() {
             }
         }
 
-        // RAG 向量引擎预热：assets 拷贝（165MB）+ 模型加载耗时较长，提前在后台执行；
-        // 失败静默降级（无 RAG），不影响对话主流程
+        // RAG 向量引擎预热 + 一次性向量重建：
+        // assets 拷贝（165MB）+ 模型加载耗时较长，提前后台执行；失败静默降级（无 RAG）
         applicationScope.launch(Dispatchers.IO) {
-            EmbeddingService.getInstance(this@StarggleChatApp).warmUp()
+            val embeddingService = EmbeddingService.getInstance(this@StarggleChatApp)
+            embeddingService.warmUp()
+            // 引擎就绪后（上限 90s）检查向量模型版本标记，必要时重建全部语义向量；
+            // 未就绪则本轮放弃，下次启动重试（重建本身幂等）
+            val deadline = System.currentTimeMillis() + 90_000L
+            while (!embeddingService.isAvailable() && System.currentTimeMillis() < deadline) {
+                delay(500)
+            }
+            if (!embeddingService.isAvailable()) return@launch
+            try {
+                EmbeddingBackfill(
+                    VectorBackfillStoreImpl(database),
+                    embeddingService,
+                    database.appMetaDao()
+                ).runIfNeeded()
+            } catch (e: Exception) {
+                Log.e("StarggleChatApp", "语义向量重建失败（下次启动重试）", e)
+            }
         }
 
         // Phase 1 安全加固：迁移现有明文 API Key 到加密存储（后台执行）

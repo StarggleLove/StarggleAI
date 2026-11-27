@@ -180,4 +180,17 @@ interface UserDialogueHistoryDao {
         userId: String,
         sceneId: String
     ): List<UserDialogueHistoryEntity>
+
+    /** 向量重建批查询：按主键稳定排序分页，仅取已带向量的行（重建 = 原位覆写）。 */
+    @Query("""
+        SELECT * FROM user_dialogue_history
+        WHERE embedding_vector IS NOT NULL AND embedding_vector != ''
+        ORDER BY history_id ASC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getVectorBackfillBatch(limit: Int, offset: Int): List<UserDialogueHistoryEntity>
+
+    /** 定点覆写单行向量；vectorStr 为 NULL 时清空（重建失败的行退出后续扫描与召回）。 */
+    @Query("UPDATE user_dialogue_history SET embedding_vector = :vectorStr WHERE history_id = :historyId")
+    suspend fun updateEmbeddingVector(historyId: String, vectorStr: String?)
 }

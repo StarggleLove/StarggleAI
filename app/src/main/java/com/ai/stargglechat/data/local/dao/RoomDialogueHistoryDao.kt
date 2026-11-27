@@ -265,4 +265,17 @@ interface RoomDialogueHistoryDao {
         sceneId: String? = null,
         limit: Int = 200
     ): List<RoomDialogueHistoryEntity>
+
+    /** 向量重建批查询：按主键稳定排序分页，仅取已带向量的行（重建 = 原位覆写）。 */
+    @Query("""
+        SELECT * FROM room_dialogue_history
+        WHERE embedding_vector IS NOT NULL AND embedding_vector != ''
+        ORDER BY room_history_id ASC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getVectorBackfillBatch(limit: Int, offset: Int): List<RoomDialogueHistoryEntity>
+
+    /** 定点覆写单行向量；vectorStr 为 NULL 时清空（重建失败的行退出后续扫描与召回）。 */
+    @Query("UPDATE room_dialogue_history SET embedding_vector = :vectorStr WHERE room_history_id = :roomHistoryId")
+    suspend fun updateEmbeddingVector(roomHistoryId: Int, vectorStr: String?)
 }

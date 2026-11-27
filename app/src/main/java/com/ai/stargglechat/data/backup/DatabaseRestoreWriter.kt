@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Base64
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ai.stargglechat.data.local.AppDatabase
+import com.ai.stargglechat.embedding.EmbeddingModelMarker
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import java.io.File
@@ -69,6 +70,16 @@ class DatabaseRestoreWriter(
                     }
                 }
                 reader.endObject()
+            }
+
+            // 旧备份（dbVersion < 7）不含 app_meta 表、不可能携带新模型向量：
+            // 强制作废向量版本标记，恢复完成后下次启动触发 EmbeddingBackfill 一次性重建。
+            // 新备份（>= 7）的 app_meta 行已随表写入，标记与向量一致，无需处理。
+            if (manifest.dbVersion < 7) {
+                support.execSQL(
+                    "DELETE FROM app_meta WHERE meta_key = ?",
+                    arrayOf(EmbeddingModelMarker.META_KEY)
+                )
             }
 
             support.setTransactionSuccessful()

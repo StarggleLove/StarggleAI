@@ -21,4 +21,8 @@ interface EmotionVectorInfoDao {
 
     @Query("DELETE FROM emotion_vector_info WHERE emotion_id = :emotionId")
     suspend fun deleteById(emotionId: String): Int
+
+    /** 清空全部情绪模板向量（换 embedding 模型后由 EmbeddingBackfill 调用；该链路当前停用）*/
+    @Query("DELETE FROM emotion_vector_info")
+    suspend fun deleteAll(): Int
 }

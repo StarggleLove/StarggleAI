@@ -6,6 +6,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.ai.stargglechat.data.local.dao.AiModelInfoDao
+import com.ai.stargglechat.data.local.dao.AppMetaDao
 import com.ai.stargglechat.data.local.dao.AiPurposeModelDao
 import com.ai.stargglechat.data.local.dao.AiSwitchDao
 import com.ai.stargglechat.data.local.dao.ChatSummaryInfoDao
@@ -45,6 +46,7 @@ import com.ai.stargglechat.data.local.dao.adventure.DungeonDao
 import com.ai.stargglechat.data.local.dao.adventure.GoldenFingerDao
 import com.ai.stargglechat.data.local.dao.adventure.WorldOutlineDao
 import com.ai.stargglechat.data.local.entity.AiModelInfoEntity
+import com.ai.stargglechat.data.local.entity.AppMetaEntity
 import com.ai.stargglechat.data.local.entity.AiPurposeModelEntity
 import com.ai.stargglechat.data.local.entity.AiSwitchEntity
 import com.ai.stargglechat.data.local.entity.ChatSummaryInfoEntity
@@ -92,6 +94,7 @@ import com.ai.stargglechat.data.local.entity.adventure.AdventureWorldOutlineEnti
     entities = [
         // 基础实体
         AiModelInfoEntity::class,
+        AppMetaEntity::class,
         AiPurposeModelEntity::class,
         AiSwitchEntity::class,
         ChatSummaryInfoEntity::class,
@@ -134,16 +137,17 @@ import com.ai.stargglechat.data.local.entity.adventure.AdventureWorldOutlineEnti
         RoomDialogueEventEntity::class,
         RoomMonsterSceneStateEntity::class
     ],
-    // version=6：user_dialogue_history 回复候选变体两列，
-    // 通过 MIGRATION_5_6_DIALOGUE_VARIANTS 保留既有用户数据
+    // version=7：新增 app_meta 键值表（embedding 模型版本标记，驱动一次性向量重建），
+    // 通过 MIGRATION_6_7_APP_META 保留既有用户数据
     // （同 version 改实体会触发 identity hash 崩溃，必须 bump）。
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
     // ========== 基础 DAO 声明 ==========
     abstract fun aiModelInfoDao(): AiModelInfoDao
+    abstract fun appMetaDao(): AppMetaDao
     abstract fun aiPurposeModelDao(): AiPurposeModelDao
     abstract fun aiSwitchDao(): AiSwitchDao
     abstract fun companyInfoDao(): CompanyInfoDao
@@ -205,7 +209,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "starggle_chat_db"
             )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL, MIGRATION_4_5_LOREBOOK_CARD_V2, MIGRATION_5_6_DIALOGUE_VARIANTS)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL, MIGRATION_4_5_LOREBOOK_CARD_V2, MIGRATION_5_6_DIALOGUE_VARIANTS, MIGRATION_6_7_APP_META)
                 // 仅作为 v1→2 的旧版逃生口：已注册的 2→3 若校验失败会抛异常，不会被静默清库
                 .fallbackToDestructiveMigration(true)
                 .build()

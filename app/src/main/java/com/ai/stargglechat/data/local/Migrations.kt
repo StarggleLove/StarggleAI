@@ -752,3 +752,27 @@ val MIGRATION_5_6_DIALOGUE_VARIANTS = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE user_dialogue_history ADD COLUMN system_dialogue_variant_index INTEGER")
     }
 }
+
+/**
+ * 数据库迁移 v6 → v7
+ * 新增 app_meta 键值表（应用级元数据，随全量备份一并导出/恢复）。
+ * 首个用途：embedding_model_version 标记——语义向量由哪个 embedding 模型生成，
+ * 驱动「换模型 / 恢复旧备份」后的一次性向量重建（EmbeddingBackfill）。
+ *
+ * 同既有约定：列 NOT NULL、无 DEFAULT 子句；新表 CREATE 不触碰既有行。
+ * 命名注意：本文件前部存在【未注册】的历史 MIGRATION_6_7（另一版本线，role_status），
+ * 与本迁移无关，新迁移以 _APP_META 后缀区分并另行注册。
+ */
+val MIGRATION_6_7_APP_META = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS app_meta (
+                meta_key TEXT NOT NULL,
+                meta_value TEXT NOT NULL,
+                PRIMARY KEY(meta_key)
+            )
+            """.trimIndent()
+        )
+    }
+}
