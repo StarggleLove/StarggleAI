@@ -102,7 +102,11 @@ class AIRoomViewModel(application: Application) : AndroidViewModel(application) 
         roomCardSceneRepo,
         roomRoleTaskRepo,
         llmConfigResolver,
-        deepSeekService = deepSeekService
+        deepSeekService = deepSeekService,
+        lorebookService = com.ai.stargglechat.data.service.LorebookService(
+            com.ai.stargglechat.data.repository.LorebookRepository(db.lorebookDao()),
+            com.ai.stargglechat.data.repository.LorebookEntryRepository(db.lorebookEntryDao())
+        )
     )
 
     // ----- 业务 Service -----

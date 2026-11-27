@@ -13,6 +13,8 @@ import com.ai.stargglechat.data.util.DataTool
 import com.ai.stargglechat.data.util.DealJsonSchema
 import com.ai.stargglechat.data.util.DealJsonSchema.userContentAddJson
 import com.ai.stargglechat.data.util.PromptBuilder
+import com.ai.stargglechat.data.service.LorebookMatcher
+import com.ai.stargglechat.data.service.LorebookService
 import com.ai.stargglechat.network.llm.LlmConfigResolver
 import com.ai.stargglechat.network.llm.LlmEndpoint
 import kotlinx.coroutines.*
@@ -31,7 +33,8 @@ class RoomAIService(
     private val roomCardSceneRepository: RoomCardSceneRepository,
     private val roomRoleTaskRepository: RoomRoleTaskRepository,
     private val llmConfigResolver: LlmConfigResolver,
-    private val deepSeekService: DeepSeekService = DeepSeekService()
+    private val deepSeekService: DeepSeekService = DeepSeekService(),
+    private val lorebookService: LorebookService
 ) {
     private val snowflakeIdGenerator = SnowflakeIdGenerator(datacenterId = 0, workerId = 0)
     // 人设提取服务（将 role_card 长文本提炼为适合冒险模式的 ~300 字角色画像）
@@ -427,6 +430,20 @@ class RoomAIService(
 
         val roleReplyLength = sceneCard?.roleReplyLength ?: 200
 
+        // 世界书：房间全部成员（含当前发言角色）union 召回；失败降级不阻断
+        val lorebookBlock = try {
+            val scanText = buildString {
+                append(userMessage)
+                history.forEach {
+                    append("\n").append(it.userDialogue ?: "").append("\n").append(getEffectiveDialogue(it) ?: "")
+                }
+            }.takeLast(LorebookMatcher.MAX_SCAN_TEXT_LENGTH)
+            lorebookService.matchAndBuild((members.map { it.roleId } + roleInfo.roleId).distinct(), userInfo.userId, scanText)
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "世界书召回失败，跳过注入:${e.message}")
+            ""
+        }
+
         val sceneData = null  // room_member_scene_data 表已废弃
         // 当前角色自身无 role_scene 时，使用同轮次其他角色已生成的共享场景作为基准
         val effectiveRoleScene = sharedRoleScene
@@ -446,7 +463,8 @@ class RoomAIService(
             roomRoleTask = null,
             roomRoleItems = null,
             roomRoleLevel = null,
-            roomRoleAbility = null
+            roomRoleAbility = null,
+            lorebookBlock = lorebookBlock.takeIf { it.isNotBlank() }
         )
 
         val hisChat = mutableListOf<CommonDialogueDTO>()
@@ -1489,6 +1507,22 @@ class RoomAIService(
         }
         val sceneBotReplyLength = sceneCard?.sceneBotReplyLength ?: 300
 
+        // 世界书：房间成员 union 召回（旁白同样需要世界设定）；失败降级不阻断
+        val lorebookBlock = try {
+            val roleIds = members.map { it.roleId }.distinct()
+            val scanText = buildString {
+                history.forEach {
+                    append("\n").append(it.userDialogue ?: "").append("\n").append(getEffectiveDialogue(it) ?: "")
+                }
+            }.takeLast(LorebookMatcher.MAX_SCAN_TEXT_LENGTH)
+            if (roleIds.isEmpty() || scanText.isBlank()) "" else {
+                lorebookService.matchAndBuild(roleIds, userInfo.userId, scanText)
+            }
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "世界书召回失败，跳过注入:${e.message}")
+            ""
+        }
+
         val systemContent = PromptBuilder.setSceneRoleData(
             userInfo = userInfo,
             roleName = "Mark",
@@ -1499,7 +1533,8 @@ class RoomAIService(
             specialContentSupplement = effectiveSpecialContent,
             worldSettingsStr = sceneDescription,
             userBasicInfo = userInfo.userBasicInfo,
-            sceneBotReplyLength = sceneBotReplyLength
+            sceneBotReplyLength = sceneBotReplyLength,
+            lorebookBlock = lorebookBlock.takeIf { it.isNotBlank() }
         )
 
         var userMessage=""

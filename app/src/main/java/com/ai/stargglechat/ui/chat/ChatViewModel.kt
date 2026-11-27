@@ -71,6 +71,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── 网络 / AI 核心服务 ──
     private val llmConfigResolver = LlmConfigResolver(db)
+    private val lorebookRepo = com.ai.stargglechat.data.repository.LorebookRepository(db.lorebookDao())
+    private val lorebookEntryRepo = com.ai.stargglechat.data.repository.LorebookEntryRepository(db.lorebookEntryDao())
+    private val lorebookService = com.ai.stargglechat.data.service.LorebookService(lorebookRepo, lorebookEntryRepo)
     private val deepSeekService = DeepSeekService()
     private val callModelStreamService = CallModelStreamService()
     private val roleContentSummaryService = RoleContentSummaryService(
@@ -97,10 +100,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         aiSwitchRepo,
         deepSeekService, callModelStreamService, llmConfigResolver, roleContentSummaryService,
         roleCardSceneRepo, embeddingService,
-        emotionVectorInfoRepo
+        emotionVectorInfoRepo, lorebookService
     )
     private val characterCardService = CharacterCardService(getApplication(), roleCardRepo,
-        roleCardSceneRepo)
+        roleCardSceneRepo, lorebookService)
     private val avatarService by lazy {
         AvatarService(
             getApplication(),

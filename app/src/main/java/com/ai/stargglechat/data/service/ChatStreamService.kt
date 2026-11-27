@@ -58,7 +58,8 @@ class ChatStreamService(
     private val roleContentSummaryService: RoleContentSummaryService,
     private val roleCardSceneRepo: RoleCardSceneRepository,
     private val embeddingService: EmbeddingService,
-    private val emotionVectorInfoRepo: EmotionVectorInfoRepository
+    private val emotionVectorInfoRepo: EmotionVectorInfoRepository,
+    private val lorebookService: LorebookService
 ) {
 
     // 雪花 ID 生成器（可根据需要调整数据中心 ID 和机器 ID）
@@ -479,6 +480,20 @@ class ChatStreamService(
             roleMem += "\n\n【往事回忆】\n$memoryChunk"
         }
 
+        // ========== 世界书召回（失败降级为空，不阻断聊天） ==========
+        val lorebookScan = buildString {
+            append(userMessage)
+            recentDialogues.forEach {
+                append("\n").append(it.userDialogue ?: "").append("\n").append(it.systemDialogue ?: "")
+            }
+        }.takeLast(LorebookMatcher.MAX_SCAN_TEXT_LENGTH)
+        val lorebookBlock = try {
+            lorebookService.matchAndBuild(listOf(roleId), userId, lorebookScan)
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "世界书召回失败，跳过注入", e)
+            ""
+        }
+
         val aiSystem = PromptBuilder.setDarkCatData(
             userName = userInfo.userName,
             roleName = roleCard.roleName,
@@ -489,7 +504,11 @@ class ChatStreamService(
             specialContentSupplement = effectiveSpecialContentSupplement,
             worldSettingsStr = effectiveDialogueScene,
             userBasicInfo = userInfo.userBasicInfo,
-            roleReplyLength = sceneCard.roleReplyLength
+            roleReplyLength = sceneCard.roleReplyLength,
+            lorebookBlock = lorebookBlock.takeIf { it.isNotBlank() },
+            personality = roleCard.personality,
+            mesExample = roleCard.mesExample,
+            postHistoryInstructions = roleCard.postHistoryInstructions
         )
 
         // 用户数据（历史对话）

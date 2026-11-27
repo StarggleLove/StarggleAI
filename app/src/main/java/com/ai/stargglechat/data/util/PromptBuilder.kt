@@ -207,7 +207,11 @@ $dialogueText
         charPerformance: String? = null,
         formatRule: String? = null,
         worldSettingsStr: String? = null,
-        roleReplyLength: Int? = null
+        roleReplyLength: Int? = null,
+        lorebookBlock: String? = null,
+        personality: String? = null,
+        mesExample: String? = null,
+        postHistoryInstructions: String? = null
     ): String {
         val roleReplyLengthEnd = (roleReplyLength)!! + 50
         val roleReplyLengthStart = (roleReplyLength) - 50
@@ -252,6 +256,11 @@ $dialogueText
                 $roleMemory
                 </role_memory>
             """.trimIndent() else ""
+        // V2/V3 扩展段块（空则不渲染标签，避免空标签占 token）
+        val personalityContent = optionalSection("角色性格", "charPersonality", personality, PERSONALITY_MAX_CHARS)
+        val mesExampleContent = optionalSection("对话示例", "dialogue_examples", mesExample, MES_EXAMPLE_MAX_CHARS)
+        val postHistoryContent = optionalSection("指令补充", "post_history_instructions", postHistoryInstructions, POST_HISTORY_MAX_CHARS)
+        val lorebookContent = if (lorebookBlock.isNullOrBlank()) "" else "世界书补充设定：\n" + lorebookBlock.trim()
         var outmsg = """
         你是这个世界的主宰者（Mark），你通过第三人称叙事。你始终认为角色张力逻辑表现是核心，场景事件永远以角色需求设计构造，以此为基点合理引入冲突、矛盾和爽点因素，推进沉浸式、真实感的生活冒险故事。
         这是一个多角色场景，需要你分析所有标签要求，参与设计角色${roleName}的回复填充到正文main_content，注意只需要${roleName}回复。
@@ -259,6 +268,7 @@ $dialogueText
         <charDescription>
         $customContentStr
         </charDescription>
+        $personalityContent
         
         以下是用户${userName}的设定：
         <userDescription>
@@ -275,16 +285,20 @@ $dialogueText
         $finalFormatRule
         </format>
         
+        $mesExampleContent
+
         场景设定：
         <world_settings>
         $worldSettingsStr
         </world_settings>
-        
+
+        $lorebookContent
+
         附加设定：
         <additional_info>
         $supplementStr
         </additional_info>
-        
+
         禁止项：
         <avoid_words>
         **禁止操控${userName}角色进行回复，${roleName}回复时，不能操控${userName}主动说话或做出动作，不影响${roleName}主动交互。**
@@ -299,7 +313,9 @@ $dialogueText
         </char_core>
         
         $roleMemoryContent
-        
+
+        $postHistoryContent
+
         请以json格式进行输出，按字段顺序生成。
         顺序生成check_scene、role_basic_msg的内容，每个字段1-150字，后面的字段内容受前面字段影响。
         正文回复内容放进main_content。
@@ -346,7 +362,8 @@ $dialogueText
         charPerformance: String? = null,
         formatRule: String? = null,
         worldSettingsStr: String? = null,
-        sceneBotReplyLength: Int? = null
+        sceneBotReplyLength: Int? = null,
+        lorebookBlock: String? = null
     ): String {
         val userName = userInfo.userName
         val sceneBotReplyLengthEnd = (sceneBotReplyLength)!! + 50
@@ -409,12 +426,14 @@ $dialogueText
         <world_settings>
         $worldSettingsStr
         </world_settings>
-        
+
+        ${if (lorebookBlock.isNullOrBlank()) "" else "世界书补充设定：\n" + lorebookBlock.trim()}
+
         附加设定：
         <additional_info>
         $supplementStr
         </additional_info>
-        
+
         禁止项：
         <avoid_words>
         对${userName}保持中立，不提供迎合性让步或偏袒，每个角色都是有血有肉的生命，有自己想要的东西和想做的事，非剧情明确需要不必讨好${userName}。
@@ -495,7 +514,8 @@ $dialogueText
         roomRoleItems: String? = null,
         roomRoleLevel: String? = null,
         roomRoleAbility: String? = null,
-        sceneMemory: String? = null
+        sceneMemory: String? = null,
+        lorebookBlock: String? = null
     ): String {
         val roleReplyLengthEnd = (roleReplyLength)!! + 50
         val roleReplyLengthStart = (roleReplyLength) - 50
@@ -574,6 +594,8 @@ $dialogueText
         <world_settings>
         $worldSettingsStr
         </world_settings>
+
+        ${if (lorebookBlock.isNullOrBlank()) "" else "世界书补充设定：\n" + lorebookBlock.trim()}
 
         $sceneMemoryContent
 
@@ -660,5 +682,31 @@ $dialogueText
         return outmsg
     }
 
+    // ========== 可选段块渲染（V2/V3 扩展） ==========
 
+    /** V2/V3 扩展段块的字符预算（上下文 12000 字符硬限的分块配额） */
+    private const val PERSONALITY_MAX_CHARS = 800
+    private const val MES_EXAMPLE_MAX_CHARS = 1200
+    private const val POST_HISTORY_MAX_CHARS = 600
+
+    /**
+     * 渲染可选 XML 段块：内容为空则完全不输出（避免空标签占 token）；
+     * 超预算按字符截断。
+     */
+    private fun optionalSection(
+        label: String,
+        tag: String,
+        content: String?,
+        maxChars: Int
+    ): String {
+        val trimmed = content?.trim() ?: return ""
+        if (trimmed.isEmpty()) return ""
+        val body = if (trimmed.length > maxChars) trimmed.take(maxChars) + "…[已截断]" else trimmed
+        return """
+            $label：
+            <$tag>
+            $body
+            </$tag>
+        """.trimIndent()
+    }
 }

@@ -112,7 +112,11 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
             roomDialogueEventRepo,
             roomCardSceneRepo,
             roomRoleTaskRepo,
-            com.ai.stargglechat.network.llm.LlmConfigResolver(db)
+            com.ai.stargglechat.network.llm.LlmConfigResolver(db),
+            lorebookService = com.ai.stargglechat.data.service.LorebookService(
+                com.ai.stargglechat.data.repository.LorebookRepository(db.lorebookDao()),
+                com.ai.stargglechat.data.repository.LorebookEntryRepository(db.lorebookEntryDao())
+            )
         )
     )
     private val roleCardSceneService = RoleCardSceneService(
