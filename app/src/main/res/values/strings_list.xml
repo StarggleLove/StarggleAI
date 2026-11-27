@@ -67,4 +67,31 @@
     <string name="list_scene_save_success">场景副本保存成功</string>
     <string name="list_save_role_first">请先保存角色</string>
     <string name="list_avatar_upload_success">头像上传成功</string>
+
+    <!-- 世界书（Lorebook）与 V2/V3 角色卡字段 -->
+    <string name="list_worldbook_field_title">世界书</string>
+    <string name="list_worldbook_entry_count">共 %1$d 条设定</string>
+    <string name="list_worldbook_open_editor">编辑世界书</string>
+    <string name="list_worldbook_editor_title">世界书编辑</string>
+    <string name="list_worldbook_empty_hint">暂无条目，点击下方按钮新建</string>
+    <string name="list_worldbook_add_entry">新建条目</string>
+    <string name="list_worldbook_entry_edit">编辑</string>
+    <string name="list_worldbook_entry_delete">删除</string>
+    <string name="list_worldbook_entry_keys">主关键词（逗号分隔）</string>
+    <string name="list_worldbook_entry_secondary_keys">次关键词（逗号分隔，选填）</string>
+    <string name="list_worldbook_entry_content">条目内容（命中后注入上下文）</string>
+    <string name="list_worldbook_entry_enabled">启用</string>
+    <string name="list_worldbook_entry_constant">常驻</string>
+    <string name="list_worldbook_entry_selective">需次关键词</string>
+    <string name="list_worldbook_entry_case_sensitive">区分大小写</string>
+    <string name="list_worldbook_entry_order">顺序</string>
+    <string name="list_worldbook_entry_priority">优先级</string>
+    <string name="list_worldbook_position_before">角色设定前</string>
+    <string name="list_worldbook_position_after">角色设定后</string>
+    <string name="list_worldbook_confirm_entry">确认条目</string>
+    <string name="list_worldbook_save">保存世界书</string>
+    <string name="list_worldbook_cancel">返回/取消</string>
+    <string name="list_field_personality">角色性格</string>
+    <string name="list_field_mes_example">对话示例</string>
+    <string name="list_field_post_history">末尾指令</string>
 </resources>

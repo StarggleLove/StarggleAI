@@ -113,9 +113,13 @@ fun AIListScreen(
     var dialogueScene by remember { mutableStateOf(roleInfo?.dialogueScene ?: "") }
     var openingLine by remember { mutableStateOf(roleInfo?.openingLine ?: "") }
     var specialContent by remember { mutableStateOf(roleInfo?.specialContentSupplement ?: "") }
+    var personality by remember { mutableStateOf(roleInfo?.personality ?: "") }
+    var mesExample by remember { mutableStateOf(roleInfo?.mesExample ?: "") }
+    var postHistoryInstructions by remember { mutableStateOf(roleInfo?.postHistoryInstructions ?: "") }
 
     var genderExpanded by remember { mutableStateOf(false) }
     var showVoicePicker by remember { mutableStateOf(false) }
+    var showWorldBookEditor by remember { mutableStateOf(false) }
     var editFlag by remember { mutableStateOf(false) }
     // 开始对话请求去重：保存/上传期间重复点击不会重复跳转
     var startChatRequested by remember { mutableStateOf(false) }
@@ -141,6 +145,9 @@ fun AIListScreen(
             "dialogueScene" -> R.string.list_field_current_scene to dialogueScene
             "openingLine" -> R.string.list_field_opening_line to openingLine
             "specialContent" -> R.string.list_field_custom_rules to specialContent
+            "personality" -> R.string.list_field_personality to personality
+            "mesExample" -> R.string.list_field_mes_example to mesExample
+            "postHistoryInstructions" -> R.string.list_field_post_history to postHistoryInstructions
             else -> 0 to ""
         }
     }
@@ -149,7 +156,8 @@ fun AIListScreen(
     fun autoSave() {
         viewModel.saveData(
             roleName, roleSex, roleAge, voiceType,
-            customContent, dialogueScene, openingLine, specialContent
+            customContent, dialogueScene, openingLine, specialContent,
+            personality, mesExample, postHistoryInstructions
         )
     }
 
@@ -177,6 +185,9 @@ fun AIListScreen(
         dialogueScene = roleInfo?.dialogueScene ?: ""
         openingLine = roleInfo?.openingLine ?: ""
         specialContent = roleInfo?.specialContentSupplement ?: ""
+        personality = roleInfo?.personality ?: ""
+        mesExample = roleInfo?.mesExample ?: ""
+        postHistoryInstructions = roleInfo?.postHistoryInstructions ?: ""
     }
 
     // 导入角色卡：回填表单，等用户确认后点「开始对话」再落库
@@ -193,6 +204,9 @@ fun AIListScreen(
             dialogueScene = card.dialogueScene
             openingLine = card.openingLine
             specialContent = card.specialContentSupplement
+            personality = card.personality.orEmpty()
+            mesExample = card.mesExample.orEmpty()
+            postHistoryInstructions = card.postHistoryInstructions.orEmpty()
             voiceType = roleInfo?.voiceType ?: "female-warm"
             pendingAvatarUri = null
             card.avatarPngBytes?.let { bytes ->
@@ -544,7 +558,8 @@ fun AIListScreen(
                             // 先保存（新建角色会在这里真正落库），拿到 roleId 后再进入聊天
                             viewModel.saveData(
                                 roleName, roleSex, roleAge, voiceType,
-                                customContent, dialogueScene, openingLine, specialContent
+                                customContent, dialogueScene, openingLine, specialContent,
+                                personality, mesExample, postHistoryInstructions
                             ) { savedRoleId ->
                                 val pendingAvatar = pendingAvatarUri
                                 if (!isSceneEdit && pendingAvatar != null) {
@@ -770,6 +785,74 @@ fun AIListScreen(
                     },
                     colors = colors
                 )
+                // 角色性格（ST V2 personality）
+                EditableField(
+                    title = stringResource(R.string.list_field_personality),
+                    value = personality,
+                    onValueChange = { personality = it },
+                    enabled = canEditRoleFields,
+                    onEditClick = {
+                        editingField = "personality"
+                        editText = personality
+                    },
+                    colors = colors
+                )
+                // 对话示例（ST V2 mes_example）
+                EditableField(
+                    title = stringResource(R.string.list_field_mes_example),
+                    value = mesExample,
+                    onValueChange = { mesExample = it },
+                    enabled = canEditRoleFields,
+                    onEditClick = {
+                        editingField = "mesExample"
+                        editText = mesExample
+                    },
+                    colors = colors
+                )
+                // 末尾指令（ST V2 post_history_instructions）
+                EditableField(
+                    title = stringResource(R.string.list_field_post_history),
+                    value = postHistoryInstructions,
+                    onValueChange = { postHistoryInstructions = it },
+                    enabled = canEditRoleFields,
+                    onEditClick = {
+                        editingField = "postHistoryInstructions"
+                        editText = postHistoryInstructions
+                    },
+                    colors = colors
+                )
+                // 世界书入口
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.list_worldbook_field_title),
+                            color = colors.onBackground,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.list_worldbook_entry_count,
+                                roleInfo?.lorebookEntryCount ?: 0
+                            ),
+                            color = colors.onSurface.copy(alpha = 0.6f),
+                            fontSize = 12.sp
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            viewModel.loadLorebookEntries()
+                            showWorldBookEditor = true
+                        },
+                        enabled = canEditRoleFields
+                    ) {
+                        Text(stringResource(R.string.list_worldbook_open_editor), color = colors.accent)
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             // 当前场景（必填）
@@ -817,6 +900,17 @@ fun AIListScreen(
         }
     }
 
+    // 世界书编辑对话框
+    if (showWorldBookEditor) {
+        val lorebookEntries by viewModel.lorebookEntries.collectAsState()
+        WorldBookEditorDialog(
+            entries = lorebookEntries,
+            onSave = { viewModel.saveLorebookEntries(it) },
+            onDismiss = { showWorldBookEditor = false },
+            colors = colors
+        )
+    }
+
     // 声音选择对话框
     if (showVoicePicker) {
         VoicePickerDialog(
@@ -859,6 +953,9 @@ fun AIListScreen(
                     "dialogueScene" -> dialogueScene = newContent
                     "openingLine" -> openingLine = newContent
                     "specialContent" -> specialContent = newContent
+                    "personality" -> personality = newContent
+                    "mesExample" -> mesExample = newContent
+                    "postHistoryInstructions" -> postHistoryInstructions = newContent
                 }
                 editFlag = true
                 editingField = null
@@ -969,6 +1066,250 @@ private fun VoicePickerDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.list_close), color = Color.White.copy(alpha = 0.7f))
+            }
+        }
+    )
+}
+
+/**
+ * 世界书编辑对话框：列表视图（增删/进编辑）+ 条目编辑视图。
+ * 保存走整书替换（saveLorebookEntries）。
+ * 条目编辑表单的状态托管在对话框作用域（confirmButton 需要读取）。
+ */
+@Composable
+private fun WorldBookEditorDialog(
+    entries: List<com.ai.stargglechat.data.local.entity.LorebookEntryEntity>,
+    onSave: (List<com.ai.stargglechat.data.local.entity.LorebookEntryEntity>) -> Unit,
+    onDismiss: () -> Unit,
+    colors: com.ai.stargglechat.ui.aiitem.ThemeColors
+) {
+    var local by remember { mutableStateOf(entries) }
+    var editingIndex by remember { mutableStateOf(-1) }
+
+    // ===== 条目编辑表单（托管状态）=====
+    var editKeys by remember { mutableStateOf("") }
+    var editSecondaryKeys by remember { mutableStateOf("") }
+    var editContent by remember { mutableStateOf("") }
+    var editConstant by remember { mutableStateOf(false) }
+    var editSelective by remember { mutableStateOf(false) }
+    var editCaseSensitive by remember { mutableStateOf(false) }
+    var editEnabled by remember { mutableStateOf(true) }
+    var editOrder by remember { mutableStateOf("100") }
+    var editPriority by remember { mutableStateOf("10") }
+    var editAfterChar by remember { mutableStateOf(false) }
+
+    fun startEdit(idx: Int) {
+        val entry = local[idx]
+        editKeys = entry.keys
+        editSecondaryKeys = entry.secondaryKeys.orEmpty()
+        editContent = entry.content
+        editConstant = entry.constant
+        editSelective = entry.selective
+        editCaseSensitive = entry.caseSensitive
+        editEnabled = entry.enabled
+        editOrder = entry.insertionOrder.toString()
+        editPriority = entry.priority.toString()
+        editAfterChar = entry.position == "after_char"
+        editingIndex = idx
+    }
+
+    fun confirmEdit() {
+        if (editingIndex < 0) return
+        local = local.toMutableList().apply {
+            set(
+                editingIndex,
+                get(editingIndex).copy(
+                    keys = editKeys.trim(),
+                    secondaryKeys = editSecondaryKeys.trim().takeIf { it.isNotBlank() },
+                    content = editContent,
+                    constant = editConstant,
+                    selective = editSelective,
+                    caseSensitive = editCaseSensitive,
+                    enabled = editEnabled,
+                    insertionOrder = editOrder.toIntOrNull() ?: 100,
+                    priority = editPriority.toIntOrNull() ?: 10,
+                    position = if (editAfterChar) "after_char" else "before_char"
+                )
+            )
+        }
+        editingIndex = -1
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1A0A1E),
+        title = {
+            Text(
+                stringResource(R.string.list_worldbook_editor_title),
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            if (editingIndex < 0) {
+                // ===== 列表视图 =====
+                Column {
+                    if (local.isEmpty()) {
+                        Text(
+                            stringResource(R.string.list_worldbook_empty_hint),
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(local.size) { idx ->
+                            val entry = local[idx]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        entry.comment?.takeIf { it.isNotBlank() } ?: entry.keys,
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        entry.content,
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                TextButton(onClick = { startEdit(idx) }) {
+                                    Text(stringResource(R.string.list_worldbook_entry_edit), color = colors.accent)
+                                }
+                                TextButton(onClick = {
+                                    local = local.filterIndexed { i, _ -> i != idx }
+                                }) {
+                                    Text(
+                                        stringResource(R.string.list_worldbook_entry_delete),
+                                        color = Color(0xFFE57373)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = {
+                        local = local + com.ai.stargglechat.data.local.entity.LorebookEntryEntity(
+                            entryId = "", lorebookId = "", userId = "", keys = "", content = ""
+                        )
+                        startEdit(local.size - 1)
+                    }) {
+                        Text(stringResource(R.string.list_worldbook_add_entry), color = colors.accent)
+                    }
+                }
+            } else {
+                // ===== 条目编辑视图 =====
+                Column {
+                    OutlinedTextField(
+                        value = editKeys,
+                        onValueChange = { editKeys = it },
+                        label = { Text(stringResource(R.string.list_worldbook_entry_keys), color = Color.White.copy(alpha = 0.7f)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors(colors),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editSecondaryKeys,
+                        onValueChange = { editSecondaryKeys = it },
+                        label = { Text(stringResource(R.string.list_worldbook_entry_secondary_keys), color = Color.White.copy(alpha = 0.7f)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors(colors),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editContent,
+                        onValueChange = { editContent = it },
+                        label = { Text(stringResource(R.string.list_worldbook_entry_content), color = Color.White.copy(alpha = 0.7f)) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
+                        colors = fieldColors(colors),
+                        shape = RoundedCornerShape(8.dp),
+                        maxLines = 4
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = editEnabled, onCheckedChange = { editEnabled = it })
+                        Text(stringResource(R.string.list_worldbook_entry_enabled), color = Color.White, fontSize = 12.sp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Checkbox(checked = editConstant, onCheckedChange = { editConstant = it })
+                        Text(stringResource(R.string.list_worldbook_entry_constant), color = Color.White, fontSize = 12.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = editSelective, onCheckedChange = { editSelective = it })
+                        Text(stringResource(R.string.list_worldbook_entry_selective), color = Color.White, fontSize = 12.sp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Checkbox(checked = editCaseSensitive, onCheckedChange = { editCaseSensitive = it })
+                        Text(stringResource(R.string.list_worldbook_entry_case_sensitive), color = Color.White, fontSize = 12.sp)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editOrder,
+                            onValueChange = { editOrder = it.filter { ch -> ch.isDigit() } },
+                            label = { Text(stringResource(R.string.list_worldbook_entry_order), color = Color.White.copy(alpha = 0.7f)) },
+                            modifier = Modifier.weight(1f),
+                            colors = fieldColors(colors),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        OutlinedTextField(
+                            value = editPriority,
+                            onValueChange = { editPriority = it.filter { ch -> ch.isDigit() } },
+                            label = { Text(stringResource(R.string.list_worldbook_entry_priority), color = Color.White.copy(alpha = 0.7f)) },
+                            modifier = Modifier.weight(1f),
+                            colors = fieldColors(colors),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row {
+                        TextButton(onClick = { editAfterChar = false }) {
+                            Text(
+                                (if (!editAfterChar) "✓ " else "") + stringResource(R.string.list_worldbook_position_before),
+                                color = if (!editAfterChar) colors.accent else Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                        TextButton(onClick = { editAfterChar = true }) {
+                            Text(
+                                (if (editAfterChar) "✓ " else "") + stringResource(R.string.list_worldbook_position_after),
+                                color = if (editAfterChar) colors.accent else Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (editingIndex >= 0) {
+                TextButton(onClick = { confirmEdit() }) {
+                    Text(
+                        stringResource(R.string.list_worldbook_confirm_entry),
+                        color = colors.accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                TextButton(onClick = { onSave(local); onDismiss() }) {
+                    Text(stringResource(R.string.list_worldbook_save), color = colors.accent, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            if (editingIndex >= 0) {
+                TextButton(onClick = { editingIndex = -1 }) {
+                    Text(stringResource(R.string.list_worldbook_cancel), color = Color.White.copy(alpha = 0.7f))
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.list_worldbook_cancel), color = Color.White.copy(alpha = 0.7f))
+                }
             }
         }
     )

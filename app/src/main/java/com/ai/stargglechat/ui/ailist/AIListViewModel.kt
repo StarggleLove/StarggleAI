@@ -53,6 +53,9 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
     private val roleTTSVoiceRepo = RoleTTSVoiceRepository(db.roleTTSVoiceDao())
     private val aiModelRepo = com.ai.stargglechat.data.repository.AiModelInfoRepository(db.aiModelInfoDao())
     private val companyRepo = com.ai.stargglechat.data.repository.CompanyInfoRepository(db.companyInfoDao())
+    private val lorebookRepo = com.ai.stargglechat.data.repository.LorebookRepository(db.lorebookDao())
+    private val lorebookEntryRepo = com.ai.stargglechat.data.repository.LorebookEntryRepository(db.lorebookEntryDao())
+    private val lorebookService = com.ai.stargglechat.data.service.LorebookService(lorebookRepo, lorebookEntryRepo)
 
     // ---------- Service 层 ----------
     private val authService = AuthService(userInfoRepo)
@@ -79,7 +82,7 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
     }
     // 角色卡解析（设置页导入后回填表单，不落库）
     private val characterCardService by lazy {
-        CharacterCardService(getApplication(), roleCardRepo, roleCardSceneRepo)
+        CharacterCardService(getApplication(), roleCardRepo, roleCardSceneRepo, lorebookService)
     }
     // TTS 服务（使用 TTSManager）
     private val ttsManager by lazy {
@@ -100,6 +103,15 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
     // ========= UI 状态 =========
     private val _roleInfo = MutableStateFlow<RoleCardData?>(null)
     val roleInfo: StateFlow<RoleCardData?> = _roleInfo.asStateFlow()
+
+    /** 导入流暂存的世界书：角色落库（roleId 定型）后建书 */
+    private val _pendingImportedLorebook =
+        MutableStateFlow<com.ai.stargglechat.data.service.LorebookImportPayload?>(null)
+
+    /** 世界书编辑器的条目列表（打开编辑器时加载） */
+    private val _lorebookEntries = MutableStateFlow<List<com.ai.stargglechat.data.local.entity.LorebookEntryEntity>>(emptyList())
+    val lorebookEntries: StateFlow<List<com.ai.stargglechat.data.local.entity.LorebookEntryEntity>> =
+        _lorebookEntries.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -271,7 +283,8 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                     sceneSummary = roleMap["sceneSummary"] as? String,
                     personality = roleMap["personality"] as? String,
                     mesExample = roleMap["mesExample"] as? String,
-                    postHistoryInstructions = roleMap["postHistoryInstructions"] as? String
+                    postHistoryInstructions = roleMap["postHistoryInstructions"] as? String,
+                    lorebookEntryCount = loadLorebookEntryCount(roleId, userId)
                 )
                 _isOwner.value = (userId == roleMap["userId"] as? String)
             } catch (e: Exception) {
@@ -306,7 +319,8 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                     sceneSummary = roleMap["sceneSummary"] as? String,
                     personality = roleMap["personality"] as? String,
                     mesExample = roleMap["mesExample"] as? String,
-                    postHistoryInstructions = roleMap["postHistoryInstructions"] as? String
+                    postHistoryInstructions = roleMap["postHistoryInstructions"] as? String,
+                    lorebookEntryCount = loadLorebookEntryCount(roleId, userId)
                 )
                 _roleInfo.value = baseRole
                 _isOwner.value = (userId == baseRole.userId)
@@ -336,6 +350,7 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
         _isOwner.value = true
         _deleteSuccess.value = false
         _importedCard.value = null
+        _pendingImportedLorebook.value = null
     }
 
     // ========= 导入角色卡（只解析回填，不落库） =========
@@ -353,6 +368,7 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                 characterCardService.parseCharacterCard(bytes, uri.lastPathSegment)
                     .onSuccess { card ->
                         _importedCard.value = card
+                        _pendingImportedLorebook.value = card.lorebook
                         _toastMessage.value = AppLocale.string(R.string.list_import_success_confirm)
                     }
                     .onFailure { e ->
@@ -459,6 +475,13 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                     val newId = result["roleId"] as? String
                     if (newId != null) {
                         currentRoleId = newId
+                        // 导入流的世界书落库（解析后暂存，角色定型即建书）；失败不阻断保存
+                        _pendingImportedLorebook.value?.let { payload ->
+                            runCatching {
+                                lorebookService.createBookForRole(userId, newId, payload.name, payload.entries)
+                            }
+                            _pendingImportedLorebook.value = null
+                        }
                         _toastMessage.value = AppLocale.string(R.string.common_save_success)
                         onSaved?.invoke(newId)
                     } else {
@@ -476,6 +499,52 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
                 val replay = pendingSave
                 pendingSave = null
                 replay?.invoke()
+            }
+        }
+    }
+
+    // ========= 世界书编辑 =========
+    private suspend fun loadLorebookEntryCount(roleId: String, userId: String): Int {
+        return try {
+            val book = lorebookRepo.getByRole(roleId).firstOrNull { it.userId == userId } ?: return 0
+            lorebookEntryRepo.countByLorebookId(book.lorebookId)
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    /** 打开编辑器时加载角色世界书全部条目 */
+    fun loadLorebookEntries() {
+        val roleId = currentRoleId ?: return
+        viewModelScope.launch {
+            _lorebookEntries.value = try {
+                val book = lorebookRepo.getByRole(roleId).firstOrNull { it.userId == userId }
+                if (book != null) {
+                    lorebookEntryRepo.getByLorebookIds(listOf(book.lorebookId))
+                } else {
+                    emptyList()
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
+
+    /** 整书保存编辑结果（导入语义：整书替换条目） */
+    fun saveLorebookEntries(entries: List<com.ai.stargglechat.data.local.entity.LorebookEntryEntity>) {
+        val roleId = currentRoleId ?: return
+        viewModelScope.launch {
+            try {
+                val bookId = lorebookService.createBookForRole(userId, roleId, null, entries)
+                if (bookId != null) {
+                    _toastMessage.value = AppLocale.string(R.string.common_save_success)
+                    _roleInfo.value = _roleInfo.value?.copy(lorebookEntryCount = entries.size)
+                    loadLorebookEntries()
+                } else {
+                    _toastMessage.value = AppLocale.string(R.string.common_save_failed)
+                }
+            } catch (e: Exception) {
+                _toastMessage.value = AppLocale.string(R.string.common_save_failed)
             }
         }
     }

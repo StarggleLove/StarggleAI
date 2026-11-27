@@ -67,4 +67,31 @@
     <string name="list_scene_save_success">Scene saved</string>
     <string name="list_save_role_first">Save the character first</string>
     <string name="list_avatar_upload_success">Avatar uploaded</string>
+
+    <!-- World book (Lorebook) & V2/V3 character card fields -->
+    <string name="list_worldbook_field_title">World Book</string>
+    <string name="list_worldbook_entry_count">%1$d entries</string>
+    <string name="list_worldbook_open_editor">Edit World Book</string>
+    <string name="list_worldbook_editor_title">World Book Editor</string>
+    <string name="list_worldbook_empty_hint">No entries yet. Tap the button below to add one.</string>
+    <string name="list_worldbook_add_entry">Add entry</string>
+    <string name="list_worldbook_entry_edit">Edit</string>
+    <string name="list_worldbook_entry_delete">Delete</string>
+    <string name="list_worldbook_entry_keys">Primary keys (comma-separated)</string>
+    <string name="list_worldbook_entry_secondary_keys">Secondary keys (comma-separated, optional)</string>
+    <string name="list_worldbook_entry_content">Entry content (injected on keyword hit)</string>
+    <string name="list_worldbook_entry_enabled">Enabled</string>
+    <string name="list_worldbook_entry_constant">Constant</string>
+    <string name="list_worldbook_entry_selective">Needs secondary key</string>
+    <string name="list_worldbook_entry_case_sensitive">Case sensitive</string>
+    <string name="list_worldbook_entry_order">Order</string>
+    <string name="list_worldbook_entry_priority">Priority</string>
+    <string name="list_worldbook_position_before">Before character</string>
+    <string name="list_worldbook_position_after">After character</string>
+    <string name="list_worldbook_confirm_entry">Confirm entry</string>
+    <string name="list_worldbook_save">Save world book</string>
+    <string name="list_worldbook_cancel">Back / Cancel</string>
+    <string name="list_field_personality">Personality</string>
+    <string name="list_field_mes_example">Dialogue examples</string>
+    <string name="list_field_post_history">Post-history instructions</string>
 </resources>
