@@ -32,6 +32,10 @@ data class RoleCardSceneEntity(
     @ColumnInfo(name = "opening_line")
     val openingLine: String? = null,
 
+    /** 备选开场白，JSON 数组字符串（ST data.alternate_greetings，v5 迁移新增） */
+    @ColumnInfo(name = "alternate_greetings")
+    val alternateGreetings: String? = null,
+
     @ColumnInfo(name = "user_perception")
     val userPerception: String? = null,
 

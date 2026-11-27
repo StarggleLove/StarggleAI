@@ -60,6 +60,19 @@ data class RoleCardEntity(
     @ColumnInfo(name = "special_content_supplement")
     val specialContentSupplement: String? = null,
 
+    // ========== SillyTavern V2/V3 字段（v5 迁移新增，可空无 DEFAULT）==========
+    /** 角色性格概述（ST data.personality） */
+    @ColumnInfo(name = "personality")
+    val personality: String? = null,
+
+    /** 对话示例，保留 ST 的 <START> 分段约定（ST data.mes_example） */
+    @ColumnInfo(name = "mes_example")
+    val mesExample: String? = null,
+
+    /** 上下文末尾附加指令（ST data.post_history_instructions） */
+    @ColumnInfo(name = "post_history_instructions")
+    val postHistoryInstructions: String? = null,
+
     @ColumnInfo(name = "voice_type")
     val voiceType: String? = null,
 

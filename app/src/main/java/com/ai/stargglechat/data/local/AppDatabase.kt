@@ -11,6 +11,8 @@ import com.ai.stargglechat.data.local.dao.AiSwitchDao
 import com.ai.stargglechat.data.local.dao.ChatSummaryInfoDao
 import com.ai.stargglechat.data.local.dao.CompanyInfoDao
 import com.ai.stargglechat.data.local.dao.EmotionVectorInfoDao
+import com.ai.stargglechat.data.local.dao.LorebookDao
+import com.ai.stargglechat.data.local.dao.LorebookEntryDao
 import com.ai.stargglechat.data.local.dao.RoleCardDao
 import com.ai.stargglechat.data.local.dao.RoleCardSceneDao
 import com.ai.stargglechat.data.local.dao.RoleTTSVoiceDao
@@ -47,6 +49,8 @@ import com.ai.stargglechat.data.local.entity.AiPurposeModelEntity
 import com.ai.stargglechat.data.local.entity.AiSwitchEntity
 import com.ai.stargglechat.data.local.entity.ChatSummaryInfoEntity
 import com.ai.stargglechat.data.local.entity.CompanyInfoEntity
+import com.ai.stargglechat.data.local.entity.LorebookEntity
+import com.ai.stargglechat.data.local.entity.LorebookEntryEntity
 import com.ai.stargglechat.data.local.entity.RoleCardEntity
 import com.ai.stargglechat.data.local.entity.RoleCardSceneEntity
 import com.ai.stargglechat.data.local.entity.RoomCardEntity
@@ -92,6 +96,8 @@ import com.ai.stargglechat.data.local.entity.adventure.AdventureWorldOutlineEnti
         AiSwitchEntity::class,
         ChatSummaryInfoEntity::class,
         CompanyInfoEntity::class,
+        LorebookEntity::class,
+        LorebookEntryEntity::class,
         RoleCardEntity::class,
         RoleCardSceneEntity::class,
         RoomCardEntity::class,
@@ -128,10 +134,10 @@ import com.ai.stargglechat.data.local.entity.adventure.AdventureWorldOutlineEnti
         RoomDialogueEventEntity::class,
         RoomMonsterSceneStateEntity::class
     ],
-    // version=4：新增 ai_purpose_model（分路模型绑定），
-    // 通过 MIGRATION_3_4_PURPOSE_MODEL 建表保留既有用户数据
+    // version=5：世界书两表（lorebook / lorebook_entry）+ 角色卡 V2/V3 字段补全，
+    // 通过 MIGRATION_4_5_LOREBOOK_CARD_V2 保留既有用户数据
     // （同 version 改实体会触发 identity hash 崩溃，必须 bump）。
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -157,6 +163,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ttsTaskDao(): TTSTaskDao
     abstract fun roleTTSVoiceDao(): RoleTTSVoiceDao
     abstract fun emotionVectorInfoDao(): EmotionVectorInfoDao
+    abstract fun lorebookDao(): LorebookDao
+    abstract fun lorebookEntryDao(): LorebookEntryDao
 
     // ========== 冒险模式 DAO 声明 ==========
     abstract fun roomAdventureSnapshotDao(): RoomAdventureSnapshotDao
@@ -197,7 +205,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "starggle_chat_db"
             )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL, MIGRATION_4_5_LOREBOOK_CARD_V2)
                 // 仅作为 v1→2 的旧版逃生口：已注册的 2→3 若校验失败会抛异常，不会被静默清库
                 .fallbackToDestructiveMigration(true)
                 .build()

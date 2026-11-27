@@ -668,3 +668,71 @@ val MIGRATION_3_4_PURPOSE_MODEL = object : Migration(3, 4) {
         )
     }
 }
+
+/**
+ * 数据库迁移 v4 → v5
+ * 1) role_card / role_card_scene 补全 SillyTavern V2/V3 角色卡字段；
+ * 2) 新增世界书两表：lorebook（书）+ lorebook_entry（条目）。
+ *
+ * 本迁移全程不使用 DEFAULT 子句：新增列全部可空 TEXT，实体侧同样不声明
+ * @ColumnInfo(defaultValue)，两侧一致才能通过 Room TableInfo 校验，
+ * 否则 fallbackToDestructiveMigration 会整库清库。
+ * 非空约束用 NOT NULL 表达，插入默认值由实体 Kotlin 默认参数提供。
+ */
+val MIGRATION_4_5_LOREBOOK_CARD_V2 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // ---- role_card：V2/V3 文本字段（可空 TEXT，无 DEFAULT）----
+        db.execSQL("ALTER TABLE role_card ADD COLUMN personality TEXT")
+        db.execSQL("ALTER TABLE role_card ADD COLUMN mes_example TEXT")
+        db.execSQL("ALTER TABLE role_card ADD COLUMN post_history_instructions TEXT")
+
+        // ---- role_card_scene：备选开场白（TEXT，存 JSON 数组字符串）----
+        db.execSQL("ALTER TABLE role_card_scene ADD COLUMN alternate_greetings TEXT")
+
+        // ---- 世界书（角色绑定，role_id 可空预留全局书）----
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lorebook (
+                lorebook_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                role_id TEXT,
+                lorebook_name TEXT NOT NULL,
+                description TEXT,
+                enabled INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY(lorebook_id)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lorebook_user_id ON lorebook(user_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lorebook_role_id ON lorebook(role_id)")
+
+        // ---- 世界书条目（keys 逗号分隔；布尔用 INTEGER 0/1）----
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lorebook_entry (
+                entry_id TEXT NOT NULL,
+                lorebook_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                keys TEXT NOT NULL,
+                secondary_keys TEXT,
+                content TEXT NOT NULL,
+                enabled INTEGER NOT NULL,
+                insertion_order INTEGER NOT NULL,
+                priority INTEGER NOT NULL,
+                constant INTEGER NOT NULL,
+                selective INTEGER NOT NULL,
+                case_sensitive INTEGER NOT NULL,
+                position TEXT NOT NULL,
+                comment TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY(entry_id)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lorebook_entry_lorebook_id ON lorebook_entry(lorebook_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lorebook_entry_user_id ON lorebook_entry(user_id)")
+    }
+}
