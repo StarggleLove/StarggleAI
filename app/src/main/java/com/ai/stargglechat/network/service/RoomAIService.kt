@@ -456,7 +456,11 @@ class RoomAIService(
             specialContentSupplement = effectiveSpecialContent,
             worldSettingsStr = sceneDescription,
             sceneMemory = sceneMemory,
-            userBasicInfo = userInfo.userName+","+sceneCard!!.roleDesc,
+            // 用户名片：自我介绍 + 场景角色描述（自我介绍原先缺失，sceneCard 可空需安全调用）
+            userBasicInfo = listOfNotNull(
+                userInfo.userBasicInfo?.takeIf { it.isNotBlank() },
+                sceneCard?.roleDesc?.takeIf { it.isNotBlank() }
+            ).joinToString("；"),
             roleReplyLength = roleReplyLength,
             roomCustomContent = null,
             roomRoleScene = effectiveRoleScene,

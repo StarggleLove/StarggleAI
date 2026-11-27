@@ -402,11 +402,11 @@ $dialogueText
         $customContentStr
         </charDescription>
         
-        以下是用户{$userName}的设定：
+        以下是用户${userName}的设定：
         <userDescription>
         $userBasicInfoStr
         </userDescription>
-        
+
         故事文风：
         <writing_style>
         $finalWritingStyle
