@@ -124,7 +124,9 @@ class UserDialogueHistoryRepository(
                 "isRefined" to it.isRefined,
                 "isRefinedSummary" to it.isRefinedSummary,
                 "dialogueTime" to it.dialogueTime.toString(), // 可转成ISO格式，这里简单返回毫秒
-                "isSensitive" to (it.isSensitive == 1)
+                "isSensitive" to (it.isSensitive == 1),
+                "systemDialogueVariants" to it.systemDialogueVariants,
+                "systemDialogueVariantIndex" to it.systemDialogueVariantIndex
             )
         }
     }

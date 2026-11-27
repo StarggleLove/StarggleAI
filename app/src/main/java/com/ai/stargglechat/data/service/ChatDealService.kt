@@ -10,6 +10,7 @@ import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
 import com.ai.stargglechat.data.repository.UserInfoRepository
 import com.ai.stargglechat.data.util.DataTool
+import com.ai.stargglechat.data.util.MessageVariants
 
 /**
  * chatScree个人聊天数据处理服务（对应原 ai_data_controller.py 逻辑）
@@ -108,7 +109,9 @@ class ChatDealService(
 
                 val updateEntity = when (type) {
                     "user" -> history.copy(userDialogue = newContent)
-                    else -> history.copy(systemDialogue = newContent)
+                    // 编辑同步写回活跃变体位，保证「切走再切回」编辑仍在
+                    else -> MessageVariants.editedActive(history, newContent)
+                        ?: history.copy(systemDialogue = newContent)
                 }
                 userDialogueHistoryRepo.update(updateEntity)
 
@@ -121,6 +124,49 @@ class ChatDealService(
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "更新消息时发生异常", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 切换消息的活跃候选变体（左右滑/箭头切换 AI 回复候选）。
+     * @param newIndex 目标变体下标（0 起），越界按失败处理
+     */
+    suspend fun switchVariant(
+        userId: String,
+        roleId: String,
+        historyId: String,
+        newIndex: Int
+    ): Result<Map<String, Any?>> {
+        if (userId.isBlank() || roleId.isBlank()) {
+            AppLogger.e(TAG, "切换变体失败：用户ID或角色ID为空")
+            return Result.failure(IllegalArgumentException("用户ID或角色ID不能为空"))
+        }
+
+        return try {
+            val history = userDialogueHistoryRepo.getById(historyId)
+                ?: run {
+                    AppLogger.e(TAG, "切换变体失败：记录不存在, historyId=$historyId")
+                    return Result.failure(IllegalArgumentException("历史消息不存在"))
+                }
+            if (history.userId != userId) {
+                AppLogger.e(TAG, "切换变体失败：无权操作, historyId=$historyId")
+                return Result.failure(SecurityException("无权操作此消息"))
+            }
+
+            val updated = MessageVariants.switchedTo(history, newIndex)
+                ?: return Result.failure(IndexOutOfBoundsException("变体下标越界: $newIndex"))
+            userDialogueHistoryRepo.update(updated)
+
+            Result.success(
+                mapOf(
+                    "historyId" to historyId,
+                    "variantIndex" to newIndex,
+                    "success" to true
+                )
+            )
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "切换变体时发生异常", e)
             Result.failure(e)
         }
     }

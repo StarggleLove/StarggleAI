@@ -63,4 +63,9 @@
     <string name="chat_reset_failed">Reset failed</string>
     <string name="chat_tts_failed_detail">Speech synthesis failed: %1$s</string>
     <string name="chat_clone_scene_failed_detail">Failed to clone scene: %1$s</string>
+    <!-- Reply candidate variants -->
+    <string name="chat_variant_prev">Previous version</string>
+    <string name="chat_variant_next">Next version</string>
+    <string name="chat_variant_indicator">Version %1$d of %2$d</string>
+    <string name="chat_variant_switch_failed">Failed to switch version: %1$s</string>
 </resources>

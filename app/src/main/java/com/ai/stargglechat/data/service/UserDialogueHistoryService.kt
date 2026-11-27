@@ -37,7 +37,9 @@ class UserDialogueHistoryService(
             "isRefined" to isRefined,
             "isRefinedSummary" to isRefinedSummary,
             "dialogueTime" to dialogueTime,   // Long 毫秒
-            "isSensitive" to (isSensitive == 1)
+            "isSensitive" to (isSensitive == 1),
+            "systemDialogueVariants" to systemDialogueVariants,
+            "systemDialogueVariantIndex" to systemDialogueVariantIndex
         )
         if (roleCard != null) {
             map["roleName"] = roleCard.roleName

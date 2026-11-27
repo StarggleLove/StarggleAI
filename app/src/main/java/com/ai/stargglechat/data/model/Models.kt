@@ -106,7 +106,9 @@ data class ChatMessage(
     val historyId: String? = null,
     val avatarUrl: String = "",
     val timestamp: String = "",
-    val isStreaming: Boolean = false
+    val isStreaming: Boolean = false,
+    val variantCount: Int = 0,   // AI 回复候选变体数（>1 时气泡下显示切换器）
+    val variantIndex: Int = 0    // 当前展示的候选下标（0 起）
 )
 
 // ========== 背景图 ==========

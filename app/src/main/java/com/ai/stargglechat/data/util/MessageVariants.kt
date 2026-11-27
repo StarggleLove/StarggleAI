@@ -17,12 +17,22 @@ import org.json.JSONArray
 object MessageVariants {
 
     /** 解析变体数组；空/畸形 JSON 容错返回 emptyList。 */
-    fun decode(entity: UserDialogueHistoryEntity): List<String> {
-        val raw = entity.systemDialogueVariants ?: return emptyList()
+    fun decode(entity: UserDialogueHistoryEntity): List<String> = decodeJson(entity.systemDialogueVariants)
+
+    /** 从 JSON 字符串解析变体列表（Map 传输路径用）；空/畸形容错。 */
+    fun decodeJson(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { arr.optString(it) }
         }.getOrDefault(emptyList())
+    }
+
+    /** Map 传输路径读取活跃下标：缺失/越界一律归 0（UI 显示口径与 DB 一致）。 */
+    fun normalizeIndex(index: Int?, count: Int): Int = when {
+        count <= 0 -> 0
+        index == null || index < 0 || index >= count -> 0
+        else -> index
     }
 
     fun encode(variants: List<String>): String = JSONArray(variants).toString()

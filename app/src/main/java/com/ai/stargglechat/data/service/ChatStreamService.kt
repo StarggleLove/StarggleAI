@@ -17,6 +17,7 @@ import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
 import com.ai.stargglechat.data.repository.UserInfoRepository
 import com.ai.stargglechat.data.util.DataTool
+import com.ai.stargglechat.data.util.MessageVariants
 import com.ai.stargglechat.data.util.PromptBuilder
 import com.ai.stargglechat.network.llm.LlmConfigResolver
 import com.ai.stargglechat.network.service.CallModelStreamService
@@ -338,8 +339,8 @@ class ChatStreamService(
             }
         }
 
-        // 流结束后自动后处理
-        handleReply(sendMap, fullReplyBuilder.toString(), summaryContent)
+        // 流结束后自动后处理（重回路径：新回复作为新候选追加）
+        handleReply(sendMap, fullReplyBuilder.toString(), summaryContent, isRegenerate = true)
     }.flowOn(Dispatchers.IO)
 
     /**
@@ -602,7 +603,8 @@ class ChatStreamService(
     suspend fun handleReply(
         sendMap: Map<String, Any?>,
         fullReply: String,
-        summaryContent: String
+        summaryContent: String,
+        isRegenerate: Boolean = false
     ) {
         val roleId = sendMap["roleId"] as? String ?: return
         val userId = sendMap["userId"] as? String ?: return
@@ -622,9 +624,10 @@ class ChatStreamService(
         // deepseek 模型特殊清洗（云服务端路由，统一处理）
         outmsg = outmsg.replace("要不要", "").replace("突然", "").replace("无意识地", "")
 
-        // 更新历史记录
+        // 更新历史记录（重回路径：新回复作为新候选追加，旧候选保留可切回）
+        val replyEntity = if (isRegenerate) MessageVariants.appendedWith(history, outmsg) else history
         userDialogueHistoryRepo.update(
-            history.copy(
+            replyEntity.copy(
                 systemDialogue = outmsg,
                 isSuccess = "1",
                 dialogueTime = System.currentTimeMillis()
@@ -699,9 +702,12 @@ class ChatStreamService(
     suspend fun regeneratePre(historyId: String, userId: String, roleId: String): String {
         val history = userDialogueHistoryRepo.getById(historyId)
             ?: throw NoSuchElementException("原消息不存在")
-        regenerateBackup = history
+        // 先把当前回复快照进变体数组（换一个之后旧回复仍可切回）；
+        // 备份取快照后的实体，失败还原时刚建立的变体不丢
+        val snapshotted = MessageVariants.snapshotBeforeRegenerate(history)
+        regenerateBackup = snapshotted
         userDialogueHistoryRepo.update(
-            history.copy(
+            snapshotted.copy(
                 refiningDialogue = null,
                 isRefined = "0",
                 isSuccess = "0",

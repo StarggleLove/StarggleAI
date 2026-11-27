@@ -19,6 +19,7 @@ import com.ai.stargglechat.data.model.MessageType
 import com.ai.stargglechat.data.repository.*
 import com.ai.stargglechat.data.service.*
 import com.ai.stargglechat.data.util.DataTool
+import com.ai.stargglechat.data.util.MessageVariants
 import com.ai.stargglechat.network.llm.LlmConfigResolver
 import com.ai.stargglechat.network.service.CallModelStreamService
 import com.ai.stargglechat.network.service.DeepSeekService
@@ -328,13 +329,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     record["systemDialogue"]?.takeIf { (it as? String)?.isNotBlank() == true }?.let {
                         val cleaned = cleanStreamContent(it as String)
+                        val variantList = MessageVariants.decodeJson(record["systemDialogueVariants"] as? String)
                         msgs.add(ChatMessage(
                             id = snowflakeIdGenerator.nextIdString(),
                             content = cleaned,
                             type = MessageType.AI,
                             historyId = record["historyId"] as? String,
                             avatarUrl = _aiAvatar.value,
-                            timestamp = record["dialogueTime"] as? String ?: ""
+                            timestamp = record["dialogueTime"] as? String ?: "",
+                            variantCount = variantList.size,
+                            variantIndex = MessageVariants.normalizeIndex(
+                                record["systemDialogueVariantIndex"] as? Int, variantList.size
+                            )
                         ))
                     }
                 }
@@ -380,13 +386,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     record["systemDialogue"]?.takeIf { (it as? String)?.isNotBlank() == true }?.let {
                         val cleaned = cleanStreamContent(it as String)
+                        val variantList = MessageVariants.decodeJson(record["systemDialogueVariants"] as? String)
                         newMsgs.add(ChatMessage(
                             id = snowflakeIdGenerator.nextIdString(),
                             content = cleaned,
                             type = MessageType.AI,
                             historyId = record["historyId"] as? String,
                             avatarUrl = _aiAvatar.value,
-                            timestamp = record["dialogueTime"] as? String ?: ""
+                            timestamp = record["dialogueTime"] as? String ?: "",
+                            variantCount = variantList.size,
+                            variantIndex = MessageVariants.normalizeIndex(
+                                record["systemDialogueVariantIndex"] as? Int, variantList.size
+                            )
                         ))
                     }
                 }
@@ -576,6 +587,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun regenerateMessage(oldHistoryId: String) {
         if (oldHistoryId.isBlank()) return
+        if (_isStreaming.value) return // 生成中禁止再次重回
         _isStreaming.value = true
 
         // **新增：移除旧的 AI 消息（避免重复显示）**
@@ -630,7 +642,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (!failed) {
                     _isStreaming.value = false
                     val finalContent = cleanStreamContent(fullContent.toString())
-                    _messages.update { list -> list.map { if (it.id == streamingId) it.copy(content = finalContent, isStreaming = false, historyId = oldHistoryId) else it } }
+                    // 回查 DB 取变体信息（handleReply 已把新回复追加为候选）
+                    val latest = chatStreamService.getLatestDialogue(oldHistoryId)
+                    val variantCount = latest?.let { MessageVariants.decode(it).size } ?: 0
+                    val variantIndex = latest?.systemDialogueVariantIndex ?: 0
+                    _messages.update { list -> list.map {
+                        if (it.id == streamingId) it.copy(
+                            content = finalContent, isStreaming = false, historyId = oldHistoryId,
+                            variantCount = variantCount, variantIndex = variantIndex
+                        ) else it
+                    } }
                     chatStreamService.clearRegenerateBackup()
                 } else {
                     restoreAfterRegenerateFailure(oldHistoryId, failureMessage)
@@ -654,6 +675,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         chatStreamService.restoreRegenerate(historyId)
         _toastMessage.value = AppLocale.string(R.string.chat_rewind_failed_detail, message)
         loadChatHistory()
+    }
+
+    /**
+     * 切换 AI 回复候选变体（左右滑/箭头）。
+     * UI 先按 DB 最新内容原地切换，落库失败仅 toast——下次加载自愈。
+     */
+    fun switchVariant(message: ChatMessage, newIndex: Int) {
+        if (_isStreaming.value) return
+        val historyId = message.historyId ?: return
+        if (newIndex !in 0 until message.variantCount) return
+        viewModelScope.launch {
+            try {
+                val latest = chatStreamService.getLatestDialogue(historyId) ?: return@launch
+                val switched = MessageVariants.switchedTo(latest, newIndex) ?: return@launch
+                stopTTS()
+                val newContent = cleanStreamContent(switched.systemDialogue ?: "")
+                _messages.update { list -> list.map {
+                    if (it.id == message.id) it.copy(content = newContent, variantIndex = newIndex) else it
+                } }
+                val result = chatDealService.switchVariant(userId, roleId, historyId, newIndex)
+                if (result.isFailure) {
+                    _toastMessage.value = AppLocale.string(
+                        R.string.chat_variant_switch_failed,
+                        result.exceptionOrNull()?.message ?: ""
+                    )
+                }
+            } catch (e: Exception) {
+                _toastMessage.value = AppLocale.string(R.string.chat_variant_switch_failed, e.message ?: "")
+            }
+        }
     }
 
     // ── 建议 ──
