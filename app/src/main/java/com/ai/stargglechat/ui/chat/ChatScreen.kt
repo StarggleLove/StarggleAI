@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,6 +49,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -852,6 +855,9 @@ fun ChatScreen(
                             },
                             onRegenerate = { msg ->
                                 viewModel.regenerateMessage(msg.historyId ?: "")
+                            },
+                            onSwitchVariant = { msg, newIndex ->
+                                viewModel.switchVariant(msg, newIndex)
                             }
                         )
                     }
@@ -1619,6 +1625,7 @@ fun MessageItem(
     onEnterEdit: (ChatMessage) -> Unit,
     onPlayTTS: (String, String) -> Unit,
     onRegenerate: (ChatMessage) -> Unit,
+    onSwitchVariant: (ChatMessage, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     MessageBubble(
@@ -1628,6 +1635,7 @@ fun MessageItem(
         onLongPress = onLongPress,
         onPlayTTS = onPlayTTS,
         onRegenerate = onRegenerate,
+        onSwitchVariant = onSwitchVariant,
         isLastAiMessage = isLastAiMessage,
         modifier = modifier
     )
@@ -1696,6 +1704,7 @@ fun MessageBubble(
     onLongPress: (String, Offset) -> Unit,
     onPlayTTS: (String, String) -> Unit,
     onRegenerate: (ChatMessage) -> Unit,
+    onSwitchVariant: (ChatMessage, Int) -> Unit,
     isLastAiMessage: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -1703,6 +1712,10 @@ fun MessageBubble(
     val isDarkMode = true
     val playState by TTSPlayer.getPlayStateFlow(message.id).collectAsState()
     var componentPositionInWindow by remember { mutableStateOf(Offset.Zero) }
+    // 横滑/箭头切换候选变体（pointerInput 闭包内取最新值，防止捕获旧回调）
+    val currentMessage by rememberUpdatedState(message)
+    val currentOnSwitchVariant by rememberUpdatedState(onSwitchVariant)
+    val swipeThresholdPx = with(LocalDensity.current) { VariantSwipeThreshold.toPx() }
 
     Row(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -1734,6 +1747,27 @@ fun MessageBubble(
                                     onLongPress(message.id, absoluteOffset)
                                 }
                             )
+                        }
+                        .pointerInput(message.variantCount) {
+                            // 候选变体横滑：左滑下一版、右滑上一版（仅多候选时响应）
+                            if (message.variantCount > 1) {
+                                var totalDragX = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = { totalDragX = 0f },
+                                    onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                                    onDragEnd = {
+                                        val msg = currentMessage
+                                        val callback = currentOnSwitchVariant
+                                        when {
+                                            totalDragX < -swipeThresholdPx &&
+                                                msg.variantIndex < msg.variantCount - 1 ->
+                                                callback(msg, msg.variantIndex + 1)
+                                            totalDragX > swipeThresholdPx && msg.variantIndex > 0 ->
+                                                callback(msg, msg.variantIndex - 1)
+                                        }
+                                    }
+                                )
+                            }
                         }
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -1775,6 +1809,23 @@ fun MessageBubble(
                         Spacer(modifier = Modifier.width(12.dp))
                         FastForwardButton(
                             onClick = { onRegenerate(message) }
+                        )
+                    }
+
+                    // 候选变体切换器：多候选且非流式时显示（箭头点击 + 气泡横滑）
+                    if (message.variantCount > 1 && !message.isStreaming) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        VariantSwitcher(
+                            index = message.variantIndex,
+                            count = message.variantCount,
+                            onPrev = {
+                                if (message.variantIndex > 0) onSwitchVariant(message, message.variantIndex - 1)
+                            },
+                            onNext = {
+                                if (message.variantIndex < message.variantCount - 1) {
+                                    onSwitchVariant(message, message.variantIndex + 1)
+                                }
+                            }
                         )
                     }
                 }
@@ -1907,6 +1958,58 @@ fun FastForwardButton(
             tint = Color.DarkGray,
             modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+/** 候选变体横滑触发阈值 */
+private val VariantSwipeThreshold = 80.dp
+
+/**
+ * 回复候选变体切换器：‹ n/n ›，两端越界时对应箭头置灰
+ */
+@Composable
+fun VariantSwitcher(
+    index: Int,
+    count: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val indicatorDesc = stringResource(R.string.chat_variant_indicator, index + 1, count)
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onPrev,
+            enabled = index > 0,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.ChevronLeft,
+                contentDescription = stringResource(R.string.chat_variant_prev),
+                tint = Color.White.copy(alpha = if (index > 0) 0.8f else 0.3f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Text(
+            text = "${index + 1}/$count",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            modifier = Modifier.semantics { contentDescription = indicatorDesc }
+        )
+        IconButton(
+            onClick = onNext,
+            enabled = index < count - 1,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = stringResource(R.string.chat_variant_next),
+                tint = Color.White.copy(alpha = if (index < count - 1) 0.8f else 0.3f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
