@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢关注 StarggleChat！欢迎以 issue 和 PR 的形式参与贡献。
+感谢关注 StarggleAI！欢迎以 issue 和 PR 的形式参与贡献。
 
 ## 提交 Issue
 
