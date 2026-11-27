@@ -1,0 +1,55 @@
+<resources>
+    <!-- ══════════ AIItemScreen item_* ══════════ -->
+    <string name="item_select_at_least_one">Select at least one item</string>
+    <string name="item_tab_recommend">Featured</string>
+    <string name="item_tab_adventure">Adventures</string>
+    <string name="item_refresh_roles_desc">Clear local data and reload characters</string>
+    <string name="item_refresh_rooms_desc">Clear local data and reload rooms</string>
+    <string name="item_load_failed_check_network">Load failed. Check your network</string>
+    <string name="item_retry">Retry</string>
+    <string name="item_syncing_cloud">Syncing cloud data…</string>
+
+    <!-- ══════════ AIItemViewModel item_* ══════════ -->
+    <string name="item_load_roles_failed_detail">Failed to load characters: %1$s</string>
+    <string name="item_load_rooms_failed_detail">Failed to load rooms: %1$s</string>
+    <string name="item_clear_roles_failed_detail">Failed to clear local characters: %1$s</string>
+    <string name="item_clear_rooms_failed_detail">Failed to clear local rooms: %1$s</string>
+    <string name="item_local_data_load_failed_retry">Couldn\'t load local data. Please try again</string>
+    <string name="item_load_failed_detail">Load failed: %1$s</string>
+    <string name="item_login_failed_code">Sign-in failed (%1$d)</string>
+    <string name="item_server_response_abnormal">Unexpected server response</string>
+    <string name="item_cloud_session_expired">Cloud session expired. Switched to local mode</string>
+    <string name="item_create_scene_failed_detail">Failed to create scene: %1$s</string>
+    <string name="item_init_room_scene_failed_detail">Failed to init room scene: %1$s</string>
+    <string name="item_load_scene_failed_detail">Failed to load scene: %1$s</string>
+    <string name="item_search_error_detail">Search error: %1$s</string>
+    <string name="item_relogin_required">Please sign in again to access cloud content</string>
+    <string name="item_no_cloud_service">No cloud service available</string>
+    <string name="item_fetch_cloud_roles_failed_code">Failed to fetch cloud characters, HTTP %1$d</string>
+    <string name="item_cloud_response_abnormal">Unexpected cloud response: %1$s</string>
+    <string name="item_unknown_error">Unknown error</string>
+    <string name="item_no_cloud_roles">No public characters in the cloud yet</string>
+    <string name="item_cloud_roles_synced_page">Fetched %1$d cloud characters (page %2$d/%3$d)</string>
+    <string name="item_cloud_roles_page_appended">Loaded page %1$d, %2$d new characters</string>
+    <string name="item_fetch_cloud_roles_error_detail">Error fetching cloud characters: %1$s</string>
+    <string name="item_fetch_cloud_rooms_failed_code">Failed to fetch cloud rooms, HTTP %1$d</string>
+    <string name="item_no_cloud_rooms">No room data in the cloud yet</string>
+    <string name="item_adventure_sync_success_page">Adventure data synced. %1$d rooms, %2$d records (page %3$d/%4$d)</string>
+    <string name="item_adventure_page_appended">Loaded page %1$d, %2$d rooms</string>
+    <string name="item_sync_failed_detail">Sync failed: %1$s</string>
+    <string name="item_fetch_cloud_rooms_error_detail">Error fetching cloud rooms: %1$s</string>
+    <string name="item_fetch_adventure_failed_code">Failed to fetch adventure data, HTTP %1$d</string>
+    <string name="item_no_cloud_adventure">No adventure data in the cloud yet</string>
+    <string name="item_adventure_sync_success_detail">Adventure data synced. %1$d rooms, %2$d records (maps %3$d, monsters %4$d, items %5$d, gear %6$d, powers %7$d, characters %8$d)</string>
+    <string name="item_load_more_hint">" — scroll down for more"</string>
+    <string name="item_fetch_adventure_error_detail">Error fetching adventure data: %1$s</string>
+
+    <!-- ══════════ explore_* ══════════ -->
+    <string name="explore_search_roles">Search characters...</string>
+    <string name="explore_search_rooms">Search rooms...</string>
+    <string name="explore_loading_more">Loading…</string>
+    <string name="explore_no_more">No more results</string>
+    <string name="explore_tag_all">All</string>
+    <string name="explore_no_rooms">No rooms yet</string>
+    <string name="explore_no_results">No matching results</string>
+</resources>

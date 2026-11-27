@@ -1,0 +1,70 @@
+<resources>
+    <!-- ══════════ AIList screen (character/scene settings) list_* ══════════ -->
+
+    <!-- Titles -->
+    <string name="list_title_agent_settings">Character Settings</string>
+    <string name="list_title_scene_settings">Scene Settings</string>
+
+    <!-- Delete / unsaved dialogs -->
+    <string name="list_notice_title">Notice</string>
+    <string name="list_unsaved_body">Unsaved changes will be lost if you exit</string>
+    <string name="list_exit">Exit</string>
+
+    <!-- Top bar / avatar contentDescription -->
+    <string name="list_content_desc_delete_character">Delete character</string>
+    <string name="list_content_desc_role_avatar">Character avatar</string>
+
+    <!-- Bottom bar: start chat -->
+    <string name="list_missing_required">Fill in the required fields first: %1$s</string>
+    <string name="list_start_chat">Start Chat</string>
+
+    <!-- Gender (display names only; stored values are data) -->
+    <string name="list_gender_label">Gender</string>
+    <string name="list_gender_male">Male</string>
+    <string name="list_gender_female">Female</string>
+    <string name="list_gender_private">Private</string>
+
+    <!-- Voice selection -->
+    <string name="list_voice_label">Voice</string>
+    <string name="list_voice_female_warm">Female - Warm</string>
+    <string name="list_voice_female_clear">Female - Clear</string>
+    <string name="list_voice_male_deep">Male - Deep</string>
+    <string name="list_voice_male_bright">Male - Bright</string>
+    <string name="list_voice_child">Child</string>
+    <string name="list_voice_elderly">Elderly</string>
+    <string name="list_voice_model_missing">Set up and activate a voice model first</string>
+    <string name="list_voice_picker_title">Select a voice model</string>
+    <string name="list_unknown_model">Unknown model</string>
+    <string name="list_content_desc_preview">Preview</string>
+    <string name="list_select">Select</string>
+    <string name="list_close">Close</string>
+
+    <!-- Form field titles / placeholder -->
+    <string name="list_field_role_name">Character name</string>
+    <string name="list_field_agent_setting">Character settings</string>
+    <string name="list_field_current_scene">Current scene</string>
+    <string name="list_field_opening_line">Opening line</string>
+    <string name="list_field_custom_rules">Other custom rules</string>
+    <string name="list_input_placeholder">Enter text</string>
+
+    <!-- Preview status and messages -->
+    <string name="list_preview_tap_to_listen">Tap to preview</string>
+    <string name="list_preview_synthesizing">Synthesizing voice...</string>
+    <string name="list_preview_synthesis_failed">Synthesis failed</string>
+    <string name="list_preview_playing">Playing...</string>
+    <string name="list_preview_finished">Preview finished</string>
+    <string name="list_preview_play_failed">Playback failed</string>
+    <string name="list_tts_failed_detail">Voice synthesis failed: %1$s</string>
+    <string name="list_audio_play_failed">Audio playback failed</string>
+    <string name="list_preview_sample_text">Hi! This is a voice preview sample.</string>
+
+    <!-- Load / import / save / delete / upload messages -->
+    <string name="list_load_failed_detail">Load failed: %1$s</string>
+    <string name="list_load_scene_failed_detail">Failed to load scene details: %1$s</string>
+    <string name="list_file_read_failed">Couldn\'t read the selected file</string>
+    <string name="list_import_success_confirm">Imported. Review the content, then start the chat</string>
+    <string name="list_import_unsupported_format">Unsupported file format</string>
+    <string name="list_scene_save_success">Scene saved</string>
+    <string name="list_save_role_first">Save the character first</string>
+    <string name="list_avatar_upload_success">Avatar uploaded</string>
+</resources>

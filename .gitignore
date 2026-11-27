@@ -1,0 +1,48 @@
+# Android Studio / IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+
+# 构建/编译相关
+.gradle/
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.log
+*.tmp
+
+# 本地配置
+local.properties
+/app/local.properties
+
+# Kotlin 错误日志
+.kotlin/errors/
+
+# Claude AI 相关
+.claude/
+.claudeignore
+CLAUDE.md
+
+# Phase 2 安全加固：自动生成的加密提示词 blob（由 tools/encrypt_prompts.js 生成）
+app/src/main/cpp/prompt_blobs.h
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 内部工具与临时文件（不随开源仓库发布）
+tools/
+.diff_agent.txt
+.tmp_*
+*.jks
+*.keystore
+__pycache__/
+*.pyc

@@ -1,0 +1,133 @@
+<resources>
+    <string name="app_name">Starggle</string>
+
+    <!-- ══════════ common_* ══════════ -->
+    <string name="common_cancel">Cancel</string>
+    <string name="common_confirm">OK</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_confirm_delete_title">Confirm Deletion</string>
+    <string name="common_deleted">Deleted</string>
+    <string name="common_delete_failed">Delete failed</string>
+    <string name="common_network_error_detail">Network error: %1$s</string>
+    <string name="common_params_missing">Missing parameters</string>
+    <string name="common_login_please">Please sign in first</string>
+    <string name="common_offline_message">You\'re offline. Check your network settings</string>
+    <string name="common_banner_offline">Offline mode · Local data works. Cloud sync and sign-in are unavailable</string>
+    <string name="common_save_failed">Save failed</string>
+    <string name="common_save_failed_detail">Save failed: %1$s</string>
+    <string name="common_save_success">Saved</string>
+    <string name="common_char_count">%1$d characters</string>
+    <string name="common_page_load_failed">Failed to load page</string>
+    <string name="common_export_failed">Export failed</string>
+    <string name="common_export_card_saved">Character card saved to the Pictures folder</string>
+    <string name="common_export_history_saved">Chat history exported to the Documents folder</string>
+    <string name="common_import_failed_detail">Import failed: %1$s</string>
+    <string name="common_file_permission_granted">File access permission granted</string>
+    <string name="common_file_permission_needed">File access permission is required to upload photos and videos</string>
+    <string name="common_file_picker_unavailable">Couldn\'t open the file picker</string>
+    <string name="common_moved_to_background">App moved to background</string>
+
+    <!-- ══════════ nav_* ══════════ -->
+    <string name="nav_explore">Explore</string>
+    <string name="nav_message">Chats</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_personal">Me</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_create_role">Create Character</string>
+    <string name="nav_create_story">Create Story</string>
+
+    <!-- ══════════ settings_* ══════════ -->
+    <string name="settings_title">Profile</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_more_options">More options</string>
+    <string name="settings_import_character_card">Import character card</string>
+    <string name="settings_logout_cloud">Sign out of cloud account</string>
+    <string name="settings_login_cloud">Sign in to cloud account (optional)</string>
+    <string name="settings_logout_dialog_body">Your local works stay on this device and remain usable offline.</string>
+    <string name="settings_identity_cloud">Current identity: cloud account. Works are also saved on this device.</string>
+    <string name="settings_identity_local">Current identity: local mode. Data stays on this device only. Signing in to a cloud account is optional.</string>
+    <string name="settings_name_placeholder">Enter your name</string>
+    <string name="settings_basic_setting_title">Personal profile</string>
+    <string name="settings_basic_setting_placeholder">Describe your personality, interests, or anything else about you...</string>
+    <string name="settings_model_section_title">AI Model Management</string>
+    <string name="settings_providers">Providers</string>
+    <string name="settings_models">Models</string>
+    <string name="settings_data_section_title">Data &amp; Backup</string>
+    <string name="settings_backup">Export / Restore backup</string>
+    <string name="settings_about">About &amp; Privacy</string>
+    <string name="settings_edit_name_title">Edit name</string>
+    <string name="settings_edit_basic_title">Edit personal profile</string>
+    <string name="settings_edit_system_title">Edit system profile</string>
+    <string name="settings_edit_compulsory_title">Edit session-level directives</string>
+    <string name="settings_change_avatar">Change avatar</string>
+    <string name="settings_crop_avatar">Crop avatar</string>
+    <string name="settings_crop_failed">Crop failed</string>
+    <!-- Language entry is fixed bilingual on purpose; option names never change either -->
+    <string name="settings_language">语言 / Language</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_zh">中文</string>
+    <string name="settings_language_en">English</string>
+
+    <!-- ══════════ user_* ══════════ -->
+    <string name="user_load_info_failed">Couldn\'t load your profile. Please retry</string>
+    <string name="user_name_required">Please enter a name</string>
+    <string name="user_avatar_updated">Avatar updated</string>
+    <string name="user_avatar_upload_failed_detail">Avatar upload failed: %1$s</string>
+    <string name="user_upload_failed_detail">Upload failed: %1$s</string>
+    <string name="user_import_success">Character card imported</string>
+
+    <!-- ══════════ personal_* ══════════ -->
+    <string name="personal_tab_rooms">My Stories</string>
+    <string name="personal_tab_roles">My Characters</string>
+    <string name="personal_delete_role_confirm">Delete this character? This can\'t be undone.</string>
+    <string name="personal_delete_room_confirm">Delete this story room? This can\'t be undone.</string>
+    <string name="personal_delete_default_confirm">Delete this item? This can\'t be undone.</string>
+
+    <!-- ══════════ chats_* ══════════ -->
+    <string name="chats_empty">No conversations yet</string>
+    <string name="chats_batch_delete">Delete in bulk</string>
+    <string name="chats_delete_confirm">Delete this conversation? This can\'t be undone.</string>
+    <string name="chats_batch_delete_confirm">Delete the selected conversations? This can\'t be undone.</string>
+    <string name="chats_delete_unsupported">This record can\'t be deleted yet</string>
+
+    <!-- ══════════ auth_* ══════════ -->
+    <string name="auth_login_title">Sign in to Starggle</string>
+    <string name="auth_register_title">Sign up for Starggle</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_password_repeat">Confirm password</string>
+    <string name="auth_verification_code">Verification code</string>
+    <string name="auth_get_code">Get code</string>
+    <string name="auth_code_countdown">%1$ds</string>
+    <string name="auth_nickname_optional">Nickname (optional)</string>
+    <string name="auth_agree_terms">I have read and agree to the Terms of Service</string>
+    <string name="auth_login">Sign in</string>
+    <string name="auth_register">Sign up</string>
+    <string name="auth_to_register">No account? Sign up</string>
+    <string name="auth_to_login">Have an account? Sign in</string>
+
+    <!-- ══════════ item_* ══════════ -->
+    <string name="item_login_success">Signed in</string>
+    <string name="item_login_failed">Sign-in failed</string>
+    <string name="item_login_error_detail">Sign-in error: %1$s</string>
+    <string name="item_password_mismatch">Passwords don\'t match</string>
+    <string name="item_register_failed">Sign-up failed</string>
+    <string name="item_register_failed_code">Sign-up failed (%1$d)</string>
+    <string name="item_register_success_default">Sign-up successful. Please sign in</string>
+    <string name="item_register_error_detail">Sign-up error: %1$s</string>
+    <string name="item_email_required">Enter your email first</string>
+    <string name="item_code_sent">Verification code sent</string>
+    <string name="item_send_code_failed">Failed to send</string>
+    <string name="item_send_code_failed_code">Failed to send (%1$d)</string>
+    <string name="item_send_code_error_detail">Failed to send code: %1$s</string>
+    <string name="item_logout_success">Signed out. Local data stays usable</string>
+    <string name="item_cloud_sync_requires_login">Sign in to your cloud account to sync cloud content</string>
+    <string name="item_logout_confirm_title">Confirm sign-out</string>
+    <string name="item_logout_confirm_body">Sign out of the current account?</string>
+    <string name="item_delete_room_failed_detail">Failed to delete room: %1$s</string>
+    <string name="item_room_delete_forbidden">You\'re not allowed to delete this room</string>
+    <string name="item_no_deletable_records">No records to delete</string>
+    <string name="item_batch_delete_success">Deleted %1$d conversation(s)</string>
+    <string name="item_batch_delete_error_detail">Error deleting some records: %1$s</string>
+</resources>

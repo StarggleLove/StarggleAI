@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══════════ AICompanyScreen / AICompanyViewModel company_* ══════════ -->
+    <string name="company_add_provider">添加运营商</string>
+    <string name="company_edit_title">编辑运营商</string>
+    <string name="company_delete_title">删除运营商</string>
+    <string name="company_delete_confirm_body">确定要删除运营商“%1$s”吗？此操作不可撤销。</string>
+    <string name="company_delete_failed_detail">删除失败: %1$s</string>
+    <string name="company_empty">暂无运营商</string>
+    <string name="company_name_label">运营商名称</string>
+    <string name="company_name_placeholder">选择或输入运营商名称</string>
+    <string name="company_name_required">请输入运营商名称</string>
+    <string name="company_url_label">运营商地址</string>
+    <string name="company_url_required">请输入运营商地址</string>
+    <string name="company_api_key_label">API密钥</string>
+    <string name="company_api_key_value">API密钥: %1$s</string>
+    <string name="company_api_key_required">请输入API密钥</string>
+    <string name="company_toggle_key_visibility">切换密钥可见性</string>
+    <string name="company_presets_all">常用运营商</string>
+    <string name="company_presets_matched">匹配 %1$d 个运营商</string>
+    <string name="company_no_match_hint">无匹配，可继续手动输入名称</string>
+    <string name="company_save">保存</string>
+    <string name="company_updated">运营商已更新</string>
+    <string name="company_added">运营商已添加</string>
+    <string name="company_deleted">运营商已删除</string>
+    <string name="company_load_failed_detail">加载失败: %1$s</string>
+</resources>

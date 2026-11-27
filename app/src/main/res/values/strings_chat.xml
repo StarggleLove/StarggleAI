@@ -1,0 +1,66 @@
+<resources>
+    <!-- ══════════ 单人聊天 chat_*（ChatScreen / ChatViewModel） ══════════ -->
+    <!-- 顶栏 -->
+    <string name="chat_title_fallback">聊天</string>
+    <string name="chat_cd_back">返回</string>
+    <string name="chat_cd_menu">菜单</string>
+    <string name="chat_cd_role_avatar">角色头像</string>
+    <string name="chat_cd_role_background">角色背景图</string>
+    <!-- 输入区 -->
+    <string name="chat_input_hint">输入消息...</string>
+    <string name="chat_cd_send">发送</string>
+    <string name="chat_ai_generated_notice">内容由AI生成</string>
+    <!-- 建议面板 -->
+    <string name="chat_cd_suggestions">建议</string>
+    <string name="chat_no_suggestions">暂无建议</string>
+    <string name="chat_suggestions_refresh">换一批</string>
+    <!-- 消息气泡 -->
+    <string name="chat_message_load_failed">消息获取失败。</string>
+    <string name="chat_cd_scroll_to_bottom">滚动到底部</string>
+    <string name="chat_cd_rewind">重回</string>
+    <!-- 长按菜单 -->
+    <string name="chat_recall">撤回</string>
+    <!-- 编辑浮层 -->
+    <string name="chat_edit_message">编辑消息</string>
+    <string name="chat_save">保存</string>
+    <string name="chat_edit_missing_history_id">无法编辑：缺少对话记录ID</string>
+    <!-- 右侧抽屉 -->
+    <string name="chat_cd_user_avatar">用户头像</string>
+    <string name="chat_cd_view_details">查看详情</string>
+    <string name="chat_deep_thinking">深度思考</string>
+    <string name="chat_role_edit">角色编辑</string>
+    <string name="chat_clone_scene">克隆场景</string>
+    <string name="chat_upload_background">上传背景图片</string>
+    <string name="chat_export_character_card">导出角色卡片</string>
+    <string name="chat_export_history">导出聊天记录</string>
+    <string name="chat_import_history">导入聊天记录</string>
+    <string name="chat_reply_length_suggestion">角色回复长度建议</string>
+    <string name="chat_reset_conversation">重置对话</string>
+    <string name="chat_reset">重置</string>
+    <!-- 重置对话框 -->
+    <string name="chat_reset_conversation_confirm">是否重置对话？此操作将清空当前聊天记录。</string>
+    <!-- ViewModel Toast / 气泡错误 -->
+    <string name="chat_error_bubble">[错误] %1$s</string>
+    <string name="chat_send_failed_detail">发送失败: %1$s</string>
+    <string name="chat_think_mode_switch_failed">思考模式切换失败</string>
+    <string name="chat_load_more_failed">加载更多失败</string>
+    <string name="chat_edit_success">修改成功</string>
+    <string name="chat_edit_failed">编辑失败</string>
+    <string name="chat_edit_failed_detail">编辑失败: %1$s</string>
+    <string name="chat_recall_failed">撤回失败</string>
+    <string name="chat_recall_failed_detail">撤回失败: %1$s</string>
+    <string name="chat_rewind_failed">重回失败</string>
+    <string name="chat_rewind_failed_detail">重回失败: %1$s</string>
+    <string name="chat_unknown_error">未知错误</string>
+    <string name="chat_suggestions_load_failed_detail">获取建议失败: %1$s</string>
+    <string name="chat_suggestions_load_error_detail">获取建议异常: %1$s</string>
+    <string name="chat_suggestions_refresh_failed_detail">刷新建议失败: %1$s</string>
+    <string name="chat_suggestions_refresh_error_detail">刷新建议异常: %1$s</string>
+    <string name="chat_import_success">导入成功</string>
+    <string name="chat_background_upload_success">背景上传成功</string>
+    <string name="chat_upload_failed">上传失败</string>
+    <string name="chat_reset_success">对话已重置</string>
+    <string name="chat_reset_failed">重置失败</string>
+    <string name="chat_tts_failed_detail">语音合成失败: %1$s</string>
+    <string name="chat_clone_scene_failed_detail">克隆场景失败: %1$s</string>
+</resources>

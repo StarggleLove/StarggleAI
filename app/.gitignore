@@ -1,0 +1,50 @@
+# Android Studio / IntelliJ 配置文件
+/.idea/
+/.idea/*
+/.idea/caches/
+/.idea/libraries/
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/kotlinc.xml
+/.idea/studiobot.xml
+/app/.idea/
+
+# 构建产物
+/build/
+/app/build/
+/.externalNativeBuild/
+/.cxx/
+/captures/
+*.apk
+*.ap_
+*.dex
+*.class
+
+# Kotlin 日志和缓存
+/.kotlin/errors/
+/.kotlin/
+
+# Claude AI 配置
+/.claude/
+.claudeignore
+CLAUDE.md
+settings.local.json
+
+# 模型文件（tflite、bin 等大文件）
+*.tflite
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# 本地配置
+local.properties
+gradle.properties
+
+# 其他系统文件
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tag display names: presentation-layer mapping for Chinese DB/API sentinel values (stored values untouched). "All" reuses explore_tag_all. -->
+
+    <!-- Adventure room tags (shared by explore filter bar and room tag editor) -->
+    <string name="tag_urban">Urban</string>
+    <string name="tag_romance">Romance</string>
+    <string name="tag_scifi">Sci-Fi</string>
+    <string name="tag_fantasy">Fantasy</string>
+    <string name="tag_xuanhuan">Eastern Fantasy</string>
+    <string name="tag_xianxia">Xianxia</string>
+    <string name="tag_apocalypse">Post-Apocalyptic</string>
+    <string name="tag_game">Game</string>
+    <string name="tag_other">Other</string>
+
+    <!-- Character filter tags -->
+    <string name="tag_male">Male</string>
+    <string name="tag_female">Female</string>
+    <string name="tag_cute">Cute</string>
+    <string name="tag_mature">Mature</string>
+    <string name="tag_cold">Cold</string>
+    <string name="tag_yandere">Yandere</string>
+</resources>

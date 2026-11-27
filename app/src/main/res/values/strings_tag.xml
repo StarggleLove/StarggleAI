@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 标签显示名：DB/API 中文哨兵值的展示层映射（落库值不动）。「全部」复用 explore_tag_all。 -->
+
+    <!-- 冒险房间标签（探索区筛选 + 房间标签编辑器共用） -->
+    <string name="tag_urban">都市</string>
+    <string name="tag_romance">言情</string>
+    <string name="tag_scifi">科幻</string>
+    <string name="tag_fantasy">奇幻</string>
+    <string name="tag_xuanhuan">玄幻</string>
+    <string name="tag_xianxia">仙侠</string>
+    <string name="tag_apocalypse">末世</string>
+    <string name="tag_game">游戏</string>
+    <string name="tag_other">其他</string>
+
+    <!-- 角色筛选标签 -->
+    <string name="tag_male">男性</string>
+    <string name="tag_female">女性</string>
+    <string name="tag_cute">可爱</string>
+    <string name="tag_mature">成熟</string>
+    <string name="tag_cold">冷酷</string>
+    <string name="tag_yandere">病娇</string>
+</resources>

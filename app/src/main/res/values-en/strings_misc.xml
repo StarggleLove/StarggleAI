@@ -1,0 +1,53 @@
+<resources>
+    <!-- ══════════ backup_* ══════════ -->
+    <string name="backup_password_min_length">Password must be at least 4 characters</string>
+    <string name="backup_full_title">Full backup</string>
+    <string name="backup_full_desc">Export everything on this device (characters, rooms, chat history, adventure progress, model and provider settings, avatar images). API keys are stored in the system Keystore and don\'t travel with backups — enter them again after a restore.</string>
+    <string name="backup_include_images">Include avatars and background images</string>
+    <string name="backup_use_password">Encrypt with a password (recommended)</string>
+    <string name="backup_password_label">Set backup password</string>
+    <string name="backup_unencrypted_warning">Unencrypted backups contain chat content. Save them only in trusted locations.</string>
+    <string name="backup_export_full">Export full backup</string>
+    <string name="backup_restore_from">Restore from backup</string>
+    <string name="backup_work_title">Export / import works</string>
+    <string name="backup_work_desc">Export a single room (with its characters, chat history, and adventure progress) to a file, or import a work from someone else or an older device. Importing always creates a new copy and never overwrites existing works.</string>
+    <string name="backup_no_rooms">No works on this device to export yet.</string>
+    <string name="backup_export">Export</string>
+    <string name="backup_unnamed_work">Untitled work</string>
+    <string name="backup_import_work">Import a work</string>
+    <string name="backup_restore_notice_title">Before you restore</string>
+    <string name="backup_restore_notice_desc">Restoring overwrites the data on this device with the backup contents and can\'t be undone. Export a fresh backup first.</string>
+    <string name="backup_restore_restart_note">The app restarts automatically after a restore. If the backup came from a cloud account, sign in again to use sync.</string>
+    <string name="backup_working">Working…</string>
+    <string name="backup_enter_password_title">Enter backup password</string>
+    <string name="backup_password_required">Enter a password</string>
+    <string name="backup_next">Next</string>
+    <string name="backup_overwrite_title">Overwrite data on this device?</string>
+    <string name="backup_overwrite_body">Restoring will overwrite all characters, rooms, chat history, and settings on this device. This can\'t be undone.</string>
+    <string name="backup_confirm_restore">Restore</string>
+    <string name="backup_progress_preparing_export">Preparing export…</string>
+    <string name="backup_export_success">Full backup exported</string>
+    <string name="backup_export_failed_detail">Export failed: %1$s</string>
+    <string name="backup_unknown_error">Unknown error</string>
+    <string name="backup_progress_preparing_restore">Preparing restore…</string>
+    <string name="backup_restore_done">Restore complete</string>
+    <string name="backup_restore_done_apikeys">Restore complete. Re-enter API keys under Providers</string>
+    <string name="backup_restore_failed_detail">Restore failed: %1$s</string>
+    <string name="backup_progress_preparing_work_export">Preparing work export…</string>
+    <string name="backup_work_export_success">Work exported</string>
+    <string name="backup_work_export_failed_detail">Work export failed: %1$s</string>
+    <string name="backup_progress_preparing_work_import">Preparing work import…</string>
+    <string name="backup_work_import_success">Imported \"%1$s\"</string>
+    <string name="backup_work_import_failed_detail">Work import failed: %1$s</string>
+
+    <!-- ══════════ about_* ══════════ -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_data_title">Data notes</string>
+    <string name="about_data_desc">This app is offline-first: characters, rooms, chat history, and adventure progress are all stored on this device. Cloud account and sync are optional — being offline doesn\'t affect viewing or creating local content.</string>
+    <string name="about_terms">Terms of Service</string>
+    <string name="about_privacy">Privacy Policy</string>
+    <string name="about_placeholder_note">Terms of Service and Privacy Policy are placeholders; full content will be added before release.</string>
+    <string name="about_legal_placeholder_body">This content will be completed before release. For now, don\'t share backup files with people you don\'t trust.</string>
+    <string name="about_got_it">Got it</string>
+</resources>

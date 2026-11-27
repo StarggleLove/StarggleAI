@@ -1,0 +1,53 @@
+<resources>
+    <!-- ══════════ 备份与恢复 backup_* ══════════ -->
+    <string name="backup_password_min_length">密码至少 4 位</string>
+    <string name="backup_full_title">完整备份</string>
+    <string name="backup_full_desc">导出本机全部内容（角色、聊天室、聊天记录、冒险进度、模型与运营商配置、头像图片）。API Key 存放在系统 Keystore 中，不会随备份迁移，恢复后需重新填写。</string>
+    <string name="backup_include_images">包含头像与背景图片</string>
+    <string name="backup_use_password">使用密码加密（推荐）</string>
+    <string name="backup_password_label">设置备份密码</string>
+    <string name="backup_unencrypted_warning">未加密的备份包含聊天内容，请只在可信位置保存。</string>
+    <string name="backup_export_full">导出完整备份</string>
+    <string name="backup_restore_from">从备份恢复</string>
+    <string name="backup_work_title">作品导出 / 导入</string>
+    <string name="backup_work_desc">把单个聊天室（含角色、聊天记录与冒险进度）导出为文件，或导入他人/旧设备上的作品。导入总是生成一份新副本，不会覆盖现有作品。</string>
+    <string name="backup_no_rooms">本机还没有可导出的作品。</string>
+    <string name="backup_export">导出</string>
+    <string name="backup_unnamed_work">未命名作品</string>
+    <string name="backup_import_work">导入作品</string>
+    <string name="backup_restore_notice_title">恢复前请注意</string>
+    <string name="backup_restore_notice_desc">恢复会用备份内容覆盖本机现有数据，且不可撤销。建议先导出一份当前备份。</string>
+    <string name="backup_restore_restart_note">恢复完成后应用会自动重启。若备份来自云端账号，恢复后需要重新登录云端账号才能使用同步功能。</string>
+    <string name="backup_working">处理中…</string>
+    <string name="backup_enter_password_title">输入备份密码</string>
+    <string name="backup_password_required">请输入密码</string>
+    <string name="backup_next">下一步</string>
+    <string name="backup_overwrite_title">覆盖本机数据？</string>
+    <string name="backup_overwrite_body">恢复将覆盖本机全部角色、聊天室、聊天记录与配置，且不可撤销。</string>
+    <string name="backup_confirm_restore">确认恢复</string>
+    <string name="backup_progress_preparing_export">准备导出…</string>
+    <string name="backup_export_success">完整备份已导出</string>
+    <string name="backup_export_failed_detail">导出失败：%1$s</string>
+    <string name="backup_unknown_error">未知错误</string>
+    <string name="backup_progress_preparing_restore">准备恢复…</string>
+    <string name="backup_restore_done">恢复完成</string>
+    <string name="backup_restore_done_apikeys">恢复完成，API Key 需在运营商管理中重新填写</string>
+    <string name="backup_restore_failed_detail">恢复失败：%1$s</string>
+    <string name="backup_progress_preparing_work_export">准备导出作品…</string>
+    <string name="backup_work_export_success">作品已导出</string>
+    <string name="backup_work_export_failed_detail">导出作品失败：%1$s</string>
+    <string name="backup_progress_preparing_work_import">准备导入作品…</string>
+    <string name="backup_work_import_success">已导入《%1$s》</string>
+    <string name="backup_work_import_failed_detail">导入作品失败：%1$s</string>
+
+    <!-- ══════════ 关于 about_* ══════════ -->
+    <string name="about_title">关于</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_data_title">数据说明</string>
+    <string name="about_data_desc">本应用为单机优先设计：角色、聊天室、聊天记录与冒险进度均保存在本机。云端账号与同步为可选功能，断网时不影响本地内容的查看与创作。</string>
+    <string name="about_terms">用户协议</string>
+    <string name="about_privacy">隐私政策</string>
+    <string name="about_placeholder_note">用户协议与隐私政策为占位入口，正式发布前会补充完整内容。</string>
+    <string name="about_legal_placeholder_body">该内容将在正式发布前完善。当前版本请勿将备份文件分享给不可信的人。</string>
+    <string name="about_got_it">知道了</string>
+</resources>

@@ -1,0 +1,70 @@
+<resources>
+    <!-- ══════════ AIList 屏（智能体设置/场景副本设置） list_* ══════════ -->
+
+    <!-- 标题 -->
+    <string name="list_title_agent_settings">智能体设置</string>
+    <string name="list_title_scene_settings">场景副本设置</string>
+
+    <!-- 删除确认对话框 -->
+    <string name="list_notice_title">提示</string>
+    <string name="list_unsaved_body">内容未保存，退出将丢失所有修改</string>
+    <string name="list_exit">退出</string>
+
+    <!-- 顶栏/头像 contentDescription -->
+    <string name="list_content_desc_delete_character">删除智能体</string>
+    <string name="list_content_desc_role_avatar">角色头像</string>
+
+    <!-- 底栏开始对话 -->
+    <string name="list_missing_required">请先填写必填项：%1$s</string>
+    <string name="list_start_chat">开始对话</string>
+
+    <!-- 性别（数据值为 DB 中文哨兵，仅显示名本地化） -->
+    <string name="list_gender_label">性别</string>
+    <string name="list_gender_male">男</string>
+    <string name="list_gender_female">女</string>
+    <string name="list_gender_private">保密</string>
+
+    <!-- 声音选择 -->
+    <string name="list_voice_label">声音</string>
+    <string name="list_voice_female_warm">女声-温暖</string>
+    <string name="list_voice_female_clear">女声-清亮</string>
+    <string name="list_voice_male_deep">男声-深沉</string>
+    <string name="list_voice_male_bright">男声-明亮</string>
+    <string name="list_voice_child">童声</string>
+    <string name="list_voice_elderly">老年声</string>
+    <string name="list_voice_model_missing">请先配置激活声音模型</string>
+    <string name="list_voice_picker_title">选择声音模型</string>
+    <string name="list_unknown_model">未知模型</string>
+    <string name="list_content_desc_preview">试听</string>
+    <string name="list_select">选择</string>
+    <string name="list_close">关闭</string>
+
+    <!-- 表单字段标题/占位 -->
+    <string name="list_field_role_name">角色名称</string>
+    <string name="list_field_agent_setting">智能体设定</string>
+    <string name="list_field_current_scene">当前场景</string>
+    <string name="list_field_opening_line">开场白设置</string>
+    <string name="list_field_custom_rules">其他自定义规则</string>
+    <string name="list_input_placeholder">请输入</string>
+
+    <!-- 试听状态与消息 -->
+    <string name="list_preview_tap_to_listen">点击试听</string>
+    <string name="list_preview_synthesizing">正在合成语音...</string>
+    <string name="list_preview_synthesis_failed">合成失败</string>
+    <string name="list_preview_playing">正在播放...</string>
+    <string name="list_preview_finished">试听已结束</string>
+    <string name="list_preview_play_failed">播放失败</string>
+    <string name="list_tts_failed_detail">语音合成失败：%1$s</string>
+    <string name="list_audio_play_failed">音频播放失败</string>
+    <string name="list_preview_sample_text">你好，这是一段语音试听示例。</string>
+
+    <!-- 加载/导入/保存/删除/上传 消息 -->
+    <string name="list_load_failed_detail">加载失败：%1$s</string>
+    <string name="list_load_scene_failed_detail">加载场景详情失败：%1$s</string>
+    <string name="list_file_read_failed">无法读取所选文件</string>
+    <string name="list_import_success_confirm">导入成功，请确认内容后开始对话</string>
+    <string name="list_import_unsupported_format">文件格式不支持</string>
+    <string name="list_scene_save_success">场景副本保存成功</string>
+    <string name="list_save_role_first">请先保存角色</string>
+    <string name="list_avatar_upload_success">头像上传成功</string>
+</resources>

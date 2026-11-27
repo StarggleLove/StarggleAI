@@ -1,0 +1,133 @@
+<resources>
+    <string name="app_name">Starggle</string>
+
+    <!-- ══════════ 跨域复用 common_* ══════════ -->
+    <string name="common_cancel">取消</string>
+    <string name="common_confirm">确定</string>
+    <string name="common_delete">删除</string>
+    <string name="common_edit">编辑</string>
+    <string name="common_confirm_delete_title">确认删除</string>
+    <string name="common_deleted">已删除</string>
+    <string name="common_delete_failed">删除失败</string>
+    <string name="common_network_error_detail">网络错误：%1$s</string>
+    <string name="common_params_missing">参数缺失</string>
+    <string name="common_login_please">请先登录</string>
+    <string name="common_offline_message">当前网络不可用，请检查网络设置</string>
+    <string name="common_banner_offline">离线模式 · 本地数据可正常使用，云端同步与登录暂不可用</string>
+    <string name="common_save_failed">保存失败</string>
+    <string name="common_save_failed_detail">保存失败：%1$s</string>
+    <string name="common_save_success">保存成功</string>
+    <string name="common_char_count">%1$d 字</string>
+    <string name="common_page_load_failed">页面加载失败</string>
+    <string name="common_export_failed">导出失败</string>
+    <string name="common_export_card_saved">角色卡片已保存到 Pictures 目录</string>
+    <string name="common_export_history_saved">聊天记录已导出到 Documents 目录</string>
+    <string name="common_import_failed_detail">导入失败：%1$s</string>
+    <string name="common_file_permission_granted">文件访问权限已授予</string>
+    <string name="common_file_permission_needed">需要文件访问权限以上传图片和视频</string>
+    <string name="common_file_picker_unavailable">无法打开文件选择器</string>
+    <string name="common_moved_to_background">应用已进入后台</string>
+
+    <!-- ══════════ 底部导航 nav_* ══════════ -->
+    <string name="nav_explore">探索</string>
+    <string name="nav_message">消息</string>
+    <string name="nav_create">创建</string>
+    <string name="nav_personal">我的</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_create_role">创建角色</string>
+    <string name="nav_create_story">创建故事</string>
+
+    <!-- ══════════ 个人中心 settings_* ══════════ -->
+    <string name="settings_title">个人中心</string>
+    <string name="settings_back">返回</string>
+    <string name="settings_more_options">更多选项</string>
+    <string name="settings_import_character_card">导入角色卡</string>
+    <string name="settings_logout_cloud">退出云端账号</string>
+    <string name="settings_login_cloud">登录云端账号（可选）</string>
+    <string name="settings_logout_dialog_body">退出后本地作品仍保存在本机，可继续离线使用。</string>
+    <string name="settings_identity_cloud">当前身份：云端账号。作品同时保存在本机。</string>
+    <string name="settings_identity_local">当前身份：本地模式。数据仅保存在本机，登录云端账号为可选功能。</string>
+    <string name="settings_name_placeholder">请输入您的名称</string>
+    <string name="settings_basic_setting_title">个人基本设定</string>
+    <string name="settings_basic_setting_placeholder">请描述您的个性、兴趣爱好或其他相关信息...</string>
+    <string name="settings_model_section_title">AI模型管理</string>
+    <string name="settings_providers">运营商管理</string>
+    <string name="settings_models">模型管理</string>
+    <string name="settings_data_section_title">数据与备份</string>
+    <string name="settings_backup">导出 / 恢复备份</string>
+    <string name="settings_about">关于与隐私</string>
+    <string name="settings_edit_name_title">编辑用户名称</string>
+    <string name="settings_edit_basic_title">编辑个人基本设定</string>
+    <string name="settings_edit_system_title">编辑系统基本设定</string>
+    <string name="settings_edit_compulsory_title">编辑会话层命令设定</string>
+    <string name="settings_change_avatar">更换头像</string>
+    <string name="settings_crop_avatar">裁剪头像</string>
+    <string name="settings_crop_failed">裁剪失败</string>
+    <!-- 语言入口文案固定双语，保证语言选错时仍能找到入口；三选项名同样不随语言变 -->
+    <string name="settings_language">语言 / Language</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_zh">中文</string>
+    <string name="settings_language_en">English</string>
+
+    <!-- ══════════ AIUserViewModel user_* ══════════ -->
+    <string name="user_load_info_failed">加载用户信息失败，请重试</string>
+    <string name="user_name_required">请输入名称</string>
+    <string name="user_avatar_updated">头像已更新</string>
+    <string name="user_avatar_upload_failed_detail">头像上传失败：%1$s</string>
+    <string name="user_upload_failed_detail">上传失败：%1$s</string>
+    <string name="user_import_success">角色卡导入成功</string>
+
+    <!-- ══════════ 我的 tab personal_* ══════════ -->
+    <string name="personal_tab_rooms">我的故事</string>
+    <string name="personal_tab_roles">我的角色</string>
+    <string name="personal_delete_role_confirm">确定要删除这个智能体吗？此操作无法撤销。</string>
+    <string name="personal_delete_room_confirm">确定要删除这个聊天室吗？此操作无法撤销。</string>
+    <string name="personal_delete_default_confirm">确定要删除吗？此操作无法撤销。</string>
+
+    <!-- ══════════ 消息 tab chats_* ══════════ -->
+    <string name="chats_empty">暂无聊天记录</string>
+    <string name="chats_batch_delete">批量删除</string>
+    <string name="chats_delete_confirm">确定要删除这个对话记录吗？此操作无法撤销。</string>
+    <string name="chats_batch_delete_confirm">确定要批量删除选中的聊天记录吗？此操作无法撤销。</string>
+    <string name="chats_delete_unsupported">该记录暂不支持删除</string>
+
+    <!-- ══════════ 登录/注册弹窗 auth_* ══════════ -->
+    <string name="auth_login_title">Starggle账号登录</string>
+    <string name="auth_register_title">Starggle账号注册</string>
+    <string name="auth_email">邮箱</string>
+    <string name="auth_password">密码</string>
+    <string name="auth_password_repeat">再次输入密码</string>
+    <string name="auth_verification_code">验证码</string>
+    <string name="auth_get_code">获取验证码</string>
+    <string name="auth_code_countdown">%1$ds</string>
+    <string name="auth_nickname_optional">昵称（选填）</string>
+    <string name="auth_agree_terms">我已阅读并同意《用户协议》</string>
+    <string name="auth_login">登录</string>
+    <string name="auth_register">注册</string>
+    <string name="auth_to_register">没有账号？立即注册</string>
+    <string name="auth_to_login">已有账号？立即登录</string>
+
+    <!-- ══════════ AIItemViewModel 个人流程 item_* ══════════ -->
+    <string name="item_login_success">登录成功</string>
+    <string name="item_login_failed">登录失败</string>
+    <string name="item_login_error_detail">登录错误：%1$s</string>
+    <string name="item_password_mismatch">两次输入的密码不一致</string>
+    <string name="item_register_failed">注册失败</string>
+    <string name="item_register_failed_code">注册失败 (%1$d)</string>
+    <string name="item_register_success_default">注册成功，请登录</string>
+    <string name="item_register_error_detail">注册错误：%1$s</string>
+    <string name="item_email_required">请先输入邮箱</string>
+    <string name="item_code_sent">验证码已发送</string>
+    <string name="item_send_code_failed">发送失败</string>
+    <string name="item_send_code_failed_code">发送失败 (%1$d)</string>
+    <string name="item_send_code_error_detail">发送验证码错误：%1$s</string>
+    <string name="item_logout_success">已退出云端账号，本地数据仍可使用</string>
+    <string name="item_cloud_sync_requires_login">登录云端账号后可同步云端内容</string>
+    <string name="item_logout_confirm_title">确认退出登录</string>
+    <string name="item_logout_confirm_body">确定要退出当前账号吗？</string>
+    <string name="item_delete_room_failed_detail">删除聊天室失败：%1$s</string>
+    <string name="item_room_delete_forbidden">无权删除该聊天室</string>
+    <string name="item_no_deletable_records">没有可删除的记录</string>
+    <string name="item_batch_delete_success">成功删除 %1$d 个聊天记录</string>
+    <string name="item_batch_delete_error_detail">删除部分记录时发生错误：%1$s</string>
+</resources>

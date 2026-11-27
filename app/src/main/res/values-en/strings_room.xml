@@ -1,0 +1,91 @@
+<resources>
+    <!-- ══════════ AIRoomScreen room_* ══════════ -->
+    <string name="room_scene_background_desc">Scene background</string>
+    <string name="room_avatar_desc">Chat room avatar</string>
+    <string name="room_back_desc">Back</string>
+    <string name="room_menu_desc">Menu</string>
+    <string name="room_input_hint">Type a message...</string>
+    <string name="room_suggestions_desc">Suggestions</string>
+    <string name="room_send_desc">Send</string>
+    <string name="room_close_desc">Close</string>
+    <string name="room_more_desc">More</string>
+    <string name="room_ai_generated_notice">AI-generated content</string>
+    <string name="room_no_suggestions">No suggestions yet</string>
+    <string name="room_refresh_suggestions">More suggestions</string>
+    <string name="room_backpack">Backpack</string>
+    <string name="room_character_label">Character</string>
+    <string name="room_event_label">Events</string>
+    <string name="room_building_world">Setting up your adventure world...</string>
+    <string name="room_scroll_to_bottom_desc">Scroll to bottom</string>
+    <string name="room_reset_dialog_title">Reset conversation</string>
+    <string name="room_reset_dialog_body">Reset this conversation? All records will be cleared.</string>
+    <string name="room_reset_action">Reset</string>
+    <string name="room_user_avatar_desc">User avatar</string>
+    <string name="room_edit_room">Edit room</string>
+    <string name="room_upload_background">Upload background image</string>
+    <string name="room_eye_care_mode">Eye care mode</string>
+    <string name="room_deep_thinking">Deep thinking</string>
+    <string name="room_display_style">Display</string>
+    <string name="room_font_size">Font size</string>
+    <string name="room_bubble_opacity">Bubble opacity</string>
+    <string name="room_set_scene_persona">Set scene persona</string>
+    <string name="room_solo_adventure_hint">Solo adventure — tap ? to start</string>
+    <string name="room_message_load_failed">Failed to load message.</string>
+    <string name="room_system_label">System</string>
+    <string name="room_no_records">(No records yet)</string>
+    <string name="room_close_hint">Long-press or tap ✕ to close</string>
+    <string name="room_edit_message">Edit message</string>
+    <string name="room_save">Save</string>
+    <string name="room_recall">Recall</string>
+    <string name="room_persona_editor_hint">Your scene persona describes your role in the adventure world (appearance, identity, personality, background, etc.). Changes take effect in the next round of conversation.</string>
+    <string name="room_persona_placeholder">Enter your character settings...</string>
+
+    <!-- ══════════ AIRoomItemScreen room_* ══════════ -->
+    <string name="room_scene_edit_title">Scene Settings</string>
+    <string name="room_chat_settings_title">Chat Room Settings</string>
+    <string name="room_field_room_name">Chat room name</string>
+    <string name="room_field_room_content">Scene foundation</string>
+    <string name="room_field_opening_line">Scene intro</string>
+    <string name="room_field_special_content">Extra requirements</string>
+    <string name="room_field_main_settings">Main storyline</string>
+    <string name="room_missing_required_fields">Please fill in the required fields first: %1$s</string>
+    <string name="room_dialog_notice">Notice</string>
+    <string name="room_unsaved_body">Your changes haven\'t been saved and will be lost if you exit</string>
+    <string name="room_exit_action">Exit</string>
+    <string name="room_delete_room_desc">Delete chat room</string>
+    <string name="room_save_room_before_members">Save the chat room before managing members</string>
+    <string name="room_members_label">Members</string>
+    <string name="room_no_members">No members yet</string>
+    <string name="room_manage_members">Manage members</string>
+    <string name="room_start_chat">Start chat</string>
+    <string name="room_section_story_settings">Story foundation</string>
+    <string name="room_section_opening_scene">Opening scene</string>
+    <string name="room_tags_label">Tags</string>
+
+    <!-- ══════════ AIRoomItemViewModel room_* ══════════ -->
+    <string name="room_load_room_info_failed_detail">Failed to load chat room info: %1$s</string>
+    <string name="room_load_scene_info_failed_detail">Failed to load scene info: %1$s</string>
+    <string name="room_save_tags_failed_detail">Failed to save tags: %1$s</string>
+    <string name="room_delete_success">Deleted successfully</string>
+    <string name="room_delete_failed_detail">Failed to delete: %1$s</string>
+    <string name="room_avatar_update_success">Avatar updated</string>
+
+    <!-- ══════════ AIRoomRoleSettingScreen room_* ══════════ -->
+    <string name="room_scene_members_title">Scene members</string>
+    <string name="room_selected_roles">Selected roles</string>
+    <string name="room_min_one_role">At least 1 role required</string>
+    <string name="room_max_reached">Max reached</string>
+    <string name="room_search_roles_hint">Search roles...</string>
+    <string name="room_clear_desc">Clear</string>
+    <string name="room_no_matching_roles">No matching roles</string>
+    <string name="room_unknown">Unknown</string>
+    <string name="room_age_years">Age %1$s</string>
+    <string name="room_age_unknown">Age unknown</string>
+
+    <!-- ══════════ AIRoomRoleSettingViewModel room_* ══════════ -->
+    <string name="room_data_load_failed_detail">Failed to load data: %1$s</string>
+    <string name="room_search_failed_detail">Search failed: %1$s</string>
+    <string name="room_need_one_role_to_save">Add at least 1 role before saving</string>
+    <string name="room_config_save_success">Configuration saved</string>
+    <string name="room_config_save_failed_detail">Failed to save configuration: %1$s</string>
+</resources>

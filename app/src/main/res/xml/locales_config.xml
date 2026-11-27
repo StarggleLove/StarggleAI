@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用支持的语言：与 AppLocaleConfig（system/zh/en）及 MainActivity.pushSystemApplicationLocales
+     推送口径一致。声明后 Android 13+ 系统设置的「应用语言」页出现本应用入口，用户在
+     系统页改语言时由 MainActivity.attachBaseContext 的读回对齐单向采纳。 -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="zh-CN" />
+    <locale android:name="en" />
+</locale-config>

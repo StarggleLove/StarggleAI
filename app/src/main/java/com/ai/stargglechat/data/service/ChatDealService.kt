@@ -1,0 +1,275 @@
+// data/service/ChatDealService.kt
+package com.ai.stargglechat.data.service
+
+import com.ai.stargglechat.config.AppLogger
+import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
+import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
+import com.ai.stargglechat.data.repository.RoleCardRepository
+import com.ai.stargglechat.data.repository.RoleCardSceneRepository
+import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
+import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
+import com.ai.stargglechat.data.repository.UserInfoRepository
+import com.ai.stargglechat.data.util.DataTool
+
+/**
+ * chatScree个人聊天数据处理服务（对应原 ai_data_controller.py 逻辑）
+ * 负责消息编辑、撤回等操作。
+ */
+class ChatDealService(
+    private val userDialogueHistoryRepo: UserDialogueHistoryRepository,
+    private val roleCardRepo: RoleCardRepository,
+    private val roleCardSceneRepo: RoleCardSceneRepository,
+    private val userInfoRepo: UserInfoRepository,
+    private val chatSummaryInfoRepo: ChatSummaryInfoRepository,
+    private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository
+) {
+
+    companion object {
+        private const val TAG = "ChatDealService"
+    }
+
+    /**
+     * 更新消息（开场白或历史记录）
+     * @param encryptedUserId 加密的用户ID
+     * @param roleId 角色ID
+     * @param sceneId 场景ID（仅在更新开场白时使用）
+     * @param newContent 新内容
+     * @param historyId 历史记录ID，为空则更新开场白
+     * @param type 更新类型，"system" 或 "user"，默认为 "system"
+     */
+    suspend fun updateMessage(
+        userId: String,
+        roleId: String,
+        sceneId: String,
+        newContent: String,
+        historyId: String?,
+        type: String = "system"
+    ): Result<Map<String, Any?>> {
+        if (userId.isBlank()) {
+            AppLogger.e(TAG, "更新消息失败：用户ID为空或解密失败")
+            return Result.failure(IllegalArgumentException("用户ID不能为空或解密失败"))
+        }
+
+        if (roleId.isBlank() || newContent.isBlank()) {
+            AppLogger.e(TAG, "更新消息失败：角色ID或新内容为空")
+            return Result.failure(IllegalArgumentException("角色ID和新内容不能为空"))
+        }
+
+        return try {
+            if (historyId.isNullOrBlank()) {
+                // 更新开场白
+                val roleCard = roleCardRepo.getByRoleId(roleId)
+                    ?: run {
+                        AppLogger.e(TAG, "更新开场白失败：角色不存在, roleId=$roleId")
+                        return Result.failure(IllegalArgumentException("角色不存在"))
+                    }
+                val scene = roleCardSceneRepo.getSceneById(sceneId)
+                    ?: run {
+                        AppLogger.e(TAG, "更新开场白失败：场景不存在, sceneId=$sceneId")
+                        return Result.failure(IllegalArgumentException("角色场景获取失败"))
+                    }
+                val userInfo = userInfoRepo.getByUserId(userId)
+                    ?: run {
+                        AppLogger.e(TAG, "更新开场白失败：用户不存在, userId=$userId")
+                        return Result.failure(IllegalArgumentException("用户信息不存在"))
+                    }
+
+                // 将用户名和角色名替换为占位符
+                var updatedContent = newContent
+                userInfo.userName?.let { updatedContent = updatedContent.replace(it, "{{user}}") }
+                roleCard.roleName.let { updatedContent = updatedContent.replace(it, "{{char}}") }
+
+                // 更新场景开场白
+                roleCardSceneRepo.saveScene(
+                    sceneId = sceneId,
+                    userId = userId,
+                    roleId = roleId,
+                    dialogueScene = scene.dialogueScene,
+                    openingLine = updatedContent,
+                    specialContentSupplement = scene.specialContentSupplement
+                )
+
+                val resultMap = mapOf(
+                    "success" to true,
+                    "message" to "开场白保存成功！"
+                )
+                Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+            } else {
+                // 更新历史记录
+                val history = userDialogueHistoryRepo.getById(historyId)
+                    ?: run {
+                        AppLogger.e(TAG, "更新历史消息失败：记录不存在, historyId=$historyId")
+                        return Result.failure(IllegalArgumentException("历史消息不存在"))
+                    }
+                if (history.userId != userId) {
+                    AppLogger.e(TAG, "更新历史消息失败：无权操作, historyId=$historyId, userId=$userId")
+                    return Result.failure(SecurityException("无权更新此消息"))
+                }
+
+                val updateEntity = when (type) {
+                    "user" -> history.copy(userDialogue = newContent)
+                    else -> history.copy(systemDialogue = newContent)
+                }
+                userDialogueHistoryRepo.update(updateEntity)
+
+                val resultMap = mapOf(
+                    "historyId" to historyId,
+                    "success" to true,
+                    "message" to "消息保存成功！"
+                )
+                Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+            }
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "更新消息时发生异常", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 撤回消息（部分撤回或完全删除，并清理相关总结数据）
+     * @param encryptedUserId 加密的用户ID
+     * @param roleId 角色ID
+     * @param sceneId 场景ID（用于查询记录）
+     * @param historyId 历史记录ID
+     * @param recallType "user" 或 "system"
+     */
+    suspend fun recallMessage(
+        userId: String,
+        roleId: String,
+        sceneId: String,
+        historyId: String,
+        recallType: String
+    ): Result<Map<String, Any?>> {
+        if (userId.isBlank()) {
+            AppLogger.e(TAG, "撤回消息失败：用户ID为空或解密失败")
+            return Result.failure(IllegalArgumentException("用户ID不能为空或解密失败"))
+        }
+        if (roleId.isBlank()) {
+            AppLogger.e(TAG, "撤回消息失败：角色ID为空")
+            return Result.failure(IllegalArgumentException("角色ID不能为空"))
+        }
+        if (historyId.isBlank()) {
+            AppLogger.e(TAG, "撤回消息失败：历史记录ID为空")
+            return Result.failure(IllegalArgumentException("历史记录ID不能为空"))
+        }
+        if (recallType !in listOf("user", "system")) {
+            AppLogger.e(TAG, "撤回消息失败：撤回类型无效, recallType=$recallType")
+            return Result.failure(IllegalArgumentException("撤回类型必须为 user 或 system"))
+        }
+
+        return try {
+            val dialogue = userDialogueHistoryRepo.getById(historyId)
+                ?: run {
+                    AppLogger.e(TAG, "撤回消息失败：历史记录不存在, historyId=$historyId")
+                    return Result.failure(IllegalArgumentException("历史记录不存在"))
+                }
+            if (dialogue.userId != userId) {
+                AppLogger.e(TAG, "撤回消息失败：无权操作, historyId=$historyId, userId=$userId")
+                return Result.failure(SecurityException("无权操作此消息"))
+            }
+
+            // 内部函数：完全删除记录并清理相关总结
+            suspend fun deleteFullRecord(): String {
+                // 1. 获取最新5条已精炼记录
+                val recentRefined = userDialogueHistoryRepo.getRecentDialogues(
+                    roleId = roleId,
+                    userId = userId,
+                    sceneId = sceneId,
+                    limit = 5,
+                    isRefined = "1"
+                )
+                // 检查是否有精炼中的记录
+                val latest = userDialogueHistoryRepo.getRecentDialogues(
+                    roleId = roleId,
+                    userId = userId,
+                    sceneId = sceneId,
+                    limit = 1
+                )
+                val hasRefining = latest.isNotEmpty() && latest[0].refiningDialogue?.isNotBlank() == true
+
+                val isInRecentFive = recentRefined.any { it.historyId == historyId }
+
+                if (isInRecentFive || hasRefining) {
+                    // 清空角色认知
+                    val role = roleCardRepo.getByRoleId(roleId)
+                    if (role != null) {
+                        roleCardRepo.updateRole(role.copy(userPerception = null))
+                    }
+                    // 将最近5条已精炼记录的 is_refined 置为 0
+                    userDialogueHistoryRepo.updateRecentFiveRefinedToNot(roleId, userId, sceneId)
+                    // 删除关联的 chat_summary_info
+                    chatSummaryInfoRepo.deleteByHistoryId(historyId)
+                    // 删除关联的 user_dialogue_history_summary
+                    userDialogueHistorySummaryRepo.deleteByHistoryId(historyId)
+                }
+                // 删除主记录
+                userDialogueHistoryRepo.deleteById(historyId)
+                return "delete"
+            }
+
+            // 根据撤回类型处理
+            if (recallType == "user") {
+                if (!dialogue.userDialogue.isNullOrBlank()) {
+                    // 将 user_dialogue 置空
+                    userDialogueHistoryRepo.update(dialogue.copy(userDialogue = ""))
+                    // 检查是否两个字段都为空
+                    val updated = userDialogueHistoryRepo.getById(historyId)
+                    if ((updated?.userDialogue.isNullOrBlank()) && (updated?.systemDialogue.isNullOrBlank())) {
+                        deleteFullRecord()
+                        val resultMap = mapOf(
+                            "action" to "delete",
+                            "message" to "整条记录已删除"
+                        )
+                        return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                    }
+                    val resultMap = mapOf(
+                        "action" to "partial",
+                        "field" to "user",
+                        "message" to "用户消息已撤回"
+                    )
+                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                } else {
+                    // 已经为空，直接删除整条记录
+                    deleteFullRecord()
+                    val resultMap = mapOf(
+                        "action" to "delete",
+                        "message" to "整条记录已删除"
+                    )
+                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                }
+            } else { // system
+                if (!dialogue.systemDialogue.isNullOrBlank()) {
+                    // 将 system_dialogue 置空
+                    userDialogueHistoryRepo.update(dialogue.copy(systemDialogue = ""))
+                    val updated = userDialogueHistoryRepo.getById(historyId)
+                    if ((updated?.userDialogue.isNullOrBlank()) && (updated?.systemDialogue.isNullOrBlank())) {
+                        deleteFullRecord()
+                        val resultMap = mapOf(
+                            "action" to "delete",
+                            "message" to "整条记录已删除"
+                        )
+                        return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                    }
+                    val resultMap = mapOf(
+                        "action" to "partial",
+                        "field" to "system",
+                        "message" to "AI消息已撤回"
+                    )
+                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                } else {
+                    deleteFullRecord()
+                    val resultMap = mapOf(
+                        "action" to "delete",
+                        "message" to "整条记录已删除"
+                    )
+                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                }
+            }
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "撤回消息时发生异常", e)
+            Result.failure(e)
+        }
+    }
+
+
+}

@@ -1,0 +1,91 @@
+<resources>
+    <!-- ══════════ AIRoomScreen room_* ══════════ -->
+    <string name="room_scene_background_desc">场景背景图</string>
+    <string name="room_avatar_desc">聊天室头像</string>
+    <string name="room_back_desc">返回</string>
+    <string name="room_menu_desc">菜单</string>
+    <string name="room_input_hint">输入消息...</string>
+    <string name="room_suggestions_desc">建议</string>
+    <string name="room_send_desc">发送</string>
+    <string name="room_close_desc">关闭</string>
+    <string name="room_more_desc">更多</string>
+    <string name="room_ai_generated_notice">内容由AI生成</string>
+    <string name="room_no_suggestions">暂无建议</string>
+    <string name="room_refresh_suggestions">换一批</string>
+    <string name="room_backpack">包裹</string>
+    <string name="room_character_label">角色</string>
+    <string name="room_event_label">事件</string>
+    <string name="room_building_world">正在搭建冒险世界...</string>
+    <string name="room_scroll_to_bottom_desc">滚动到底部</string>
+    <string name="room_reset_dialog_title">重置对话</string>
+    <string name="room_reset_dialog_body">确定要重置对话吗？所有记录将被清空。</string>
+    <string name="room_reset_action">重置</string>
+    <string name="room_user_avatar_desc">用户头像</string>
+    <string name="room_edit_room">聊天室编辑</string>
+    <string name="room_upload_background">上传背景图片</string>
+    <string name="room_eye_care_mode">护眼模式</string>
+    <string name="room_deep_thinking">深度思考</string>
+    <string name="room_display_style">显示样式</string>
+    <string name="room_font_size">字体大小</string>
+    <string name="room_bubble_opacity">气泡透明度</string>
+    <string name="room_set_scene_persona">设置场景马甲</string>
+    <string name="room_solo_adventure_hint">单人冒险模式 — 点击 ？ 开始旅程</string>
+    <string name="room_message_load_failed">消息获取失败。</string>
+    <string name="room_system_label">系统</string>
+    <string name="room_no_records">（暂无记录）</string>
+    <string name="room_close_hint">长按或点击 ✕ 关闭</string>
+    <string name="room_edit_message">编辑消息</string>
+    <string name="room_save">保存</string>
+    <string name="room_recall">撤回</string>
+    <string name="room_persona_editor_hint">场景马甲描述了你在冒险世界中的角色设定（外貌、身份、性格、背景等）。修改后将在下一轮对话中生效。</string>
+    <string name="room_persona_placeholder">在此输入你的角色设定...</string>
+
+    <!-- ══════════ AIRoomItemScreen room_* ══════════ -->
+    <string name="room_scene_edit_title">场景副本设置</string>
+    <string name="room_chat_settings_title">聊天室设置</string>
+    <string name="room_field_room_name">聊天室名称</string>
+    <string name="room_field_room_content">场景基础设定</string>
+    <string name="room_field_opening_line">场景介绍</string>
+    <string name="room_field_special_content">特殊要求补充</string>
+    <string name="room_field_main_settings">主线设定</string>
+    <string name="room_missing_required_fields">请先填写必填项：%1$s</string>
+    <string name="room_dialog_notice">提示</string>
+    <string name="room_unsaved_body">内容未保存，退出将丢失所有修改</string>
+    <string name="room_exit_action">退出</string>
+    <string name="room_delete_room_desc">删除聊天室</string>
+    <string name="room_save_room_before_members">请先保存聊天室后再配置成员</string>
+    <string name="room_members_label">房间成员</string>
+    <string name="room_no_members">暂无成员</string>
+    <string name="room_manage_members">成员管理</string>
+    <string name="room_start_chat">开始对话</string>
+    <string name="room_section_story_settings">故事基础设定</string>
+    <string name="room_section_opening_scene">初始场景</string>
+    <string name="room_tags_label">标签</string>
+
+    <!-- ══════════ AIRoomItemViewModel room_* ══════════ -->
+    <string name="room_load_room_info_failed_detail">加载聊天室信息失败: %1$s</string>
+    <string name="room_load_scene_info_failed_detail">加载场景信息失败: %1$s</string>
+    <string name="room_save_tags_failed_detail">保存标签失败: %1$s</string>
+    <string name="room_delete_success">删除成功！</string>
+    <string name="room_delete_failed_detail">删除失败: %1$s</string>
+    <string name="room_avatar_update_success">头像更新成功</string>
+
+    <!-- ══════════ AIRoomRoleSettingScreen room_* ══════════ -->
+    <string name="room_scene_members_title">场景成员配置</string>
+    <string name="room_selected_roles">已选角色</string>
+    <string name="room_min_one_role">至少1个角色</string>
+    <string name="room_max_reached">已达上限</string>
+    <string name="room_search_roles_hint">搜索角色...</string>
+    <string name="room_clear_desc">清除</string>
+    <string name="room_no_matching_roles">暂无匹配角色</string>
+    <string name="room_unknown">未知</string>
+    <string name="room_age_years">%1$s岁</string>
+    <string name="room_age_unknown">年龄未知</string>
+
+    <!-- ══════════ AIRoomRoleSettingViewModel room_* ══════════ -->
+    <string name="room_data_load_failed_detail">数据加载失败: %1$s</string>
+    <string name="room_search_failed_detail">搜索失败: %1$s</string>
+    <string name="room_need_one_role_to_save">至少需要添加1个角色才能保存</string>
+    <string name="room_config_save_success">配置保存成功！</string>
+    <string name="room_config_save_failed_detail">配置保存失败: %1$s</string>
+</resources>

@@ -1,0 +1,183 @@
+// data/local/dao/UserDialogueHistoryDao.kt
+package com.ai.stargglechat.data.local.dao
+
+import androidx.room.*
+import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
+
+@Dao
+interface UserDialogueHistoryDao {
+
+    @Query("SELECT * FROM user_dialogue_history WHERE history_id = :historyId")
+    suspend fun getById(historyId: String): UserDialogueHistoryEntity?
+
+    /** 获取最近的对话记录（降序查再反转，实现时间升序返回） */
+    @Query("""
+        SELECT * FROM user_dialogue_history
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+          AND system_dialogue IS NOT NULL AND system_dialogue != ''
+          AND (:isSuccess IS NULL OR is_success = :isSuccess)
+          AND (:isRefined IS NULL OR is_refined = :isRefined)
+        ORDER BY history_id DESC
+        LIMIT :limit
+    """)
+    suspend fun getRecentDialogues(
+        roleId: String,
+        userId: String,
+        sceneId: String,
+        limit: Int = 10,
+        isSuccess: String? = null,
+        isRefined: String? = null
+    ): List<UserDialogueHistoryEntity> // 调用方需手动反转列表
+
+    /** 获取最近失败的对话记录 */
+    @Query("""
+        SELECT * FROM user_dialogue_history
+        WHERE history_id = (
+            SELECT MAX(history_id) FROM user_dialogue_history
+            WHERE role_id = :roleId
+              AND user_id = :userId
+              AND scene_id = :sceneId
+              AND is_success = '0'
+        )
+    """)
+    suspend fun getRecentFailedDialogue(
+        roleId: String,
+        userId: String,
+        sceneId: String
+    ): UserDialogueHistoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(dialogue: UserDialogueHistoryEntity)
+
+    @Update
+    suspend fun update(dialogue: UserDialogueHistoryEntity)
+
+    @Query("DELETE FROM user_dialogue_history WHERE history_id = :historyId")
+    suspend fun deleteById(historyId: String): Int
+
+    /** 按角色、用户、场景删除所有 */
+    @Query("""
+        DELETE FROM user_dialogue_history 
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+    """)
+    suspend fun deleteByRoleUserScene(roleId: String, userId: String, sceneId: String): Int
+
+    /** 删除最新的一条记录 */
+    @Query("""
+        DELETE FROM user_dialogue_history
+        WHERE history_id = (
+            SELECT history_id FROM user_dialogue_history
+            WHERE role_id = :roleId
+              AND user_id = :userId
+              AND scene_id = :sceneId
+            ORDER BY history_id DESC
+            LIMIT 1
+        )
+    """)
+    suspend fun deleteMaxByRoleUserScene(roleId: String, userId: String, sceneId: String): Int
+
+    /** 获取所有未精炼的总结记录 */
+    @Query("""
+        SELECT * FROM user_dialogue_history
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+          AND refining_dialogue IS NOT NULL
+          AND is_refined_summary = '0'
+    """)
+    suspend fun getAllUnrefinedSummary(roleId: String, userId: String, sceneId: String): List<UserDialogueHistoryEntity>
+
+    /** 批量更新早于指定ID的记录为已精炼 */
+    @Query("""
+        UPDATE user_dialogue_history
+        SET is_refined = '1'
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+          AND is_refined = '0'
+          AND history_id < :historyId
+    """)
+    suspend fun updateAllIsRefined(roleId: String, userId: String, sceneId: String, historyId: String): Int
+
+    /** 将最近的5条记录 is_refined 重置为 0 */
+    @Query("""
+        UPDATE user_dialogue_history
+        SET is_refined = '0'
+        WHERE history_id IN (
+            SELECT history_id FROM user_dialogue_history
+            WHERE role_id = :roleId
+              AND user_id = :userId
+              AND scene_id = :sceneId
+            ORDER BY history_id DESC
+            LIMIT 5
+        )
+    """)
+    suspend fun updateRecentFiveNotRefined(roleId: String, userId: String, sceneId: String): Int
+
+    /** 将最近5条已精炼记录重置为 0 */
+    @Query("""
+        UPDATE user_dialogue_history
+        SET is_refined = '0'
+        WHERE history_id IN (
+            SELECT history_id FROM user_dialogue_history
+            WHERE role_id = :roleId
+              AND user_id = :userId
+              AND scene_id = :sceneId
+                AND is_refined = '1'
+            ORDER BY history_id DESC
+            LIMIT 5
+        )
+    """)
+    suspend fun updateRecentFiveRefinedToNot(roleId: String, userId: String, sceneId: String): Int
+
+    /** 统计记录数 */
+    @Query("""
+        SELECT COUNT(*) FROM user_dialogue_history
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+    """)
+    suspend fun countByRoleUserScene(roleId: String, userId: String, sceneId: String): Int
+
+    /** 分页查询历史（升序返回，用于前端加载更多） */
+    @Query("""
+        SELECT * FROM user_dialogue_history
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+          AND is_success = '1'
+          AND (:beforeId IS NULL OR history_id < :beforeId)
+        ORDER BY history_id DESC
+        LIMIT :limit
+    """)
+    suspend fun getHistoryByPage(
+        roleId: String,
+        userId: String,
+        sceneId: String,
+        limit: Int,
+        beforeId: String? = null
+    ): List<UserDialogueHistoryEntity> // 调用方需反转列表使其升序
+
+    /**
+     * 查询指定场景下所有已存储语义向量的对话记录（用于深度记忆检索）。
+     * 返回结果按 history_id 升序（可随业务调整）。
+     */
+    @Query("""
+        SELECT * FROM user_dialogue_history
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+          AND embedding_vector IS NOT NULL
+          AND embedding_vector != ''
+        ORDER BY history_id ASC
+    """)
+    suspend fun getAllWithEmbeddingVector(
+        roleId: String,
+        userId: String,
+        sceneId: String
+    ): List<UserDialogueHistoryEntity>
+}

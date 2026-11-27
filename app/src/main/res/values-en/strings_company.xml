@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══════════ AICompanyScreen / AICompanyViewModel company_* ══════════ -->
+    <string name="company_add_provider">Add provider</string>
+    <string name="company_edit_title">Edit provider</string>
+    <string name="company_delete_title">Delete provider</string>
+    <string name="company_delete_confirm_body">Delete provider \"%1$s\"? This can\'t be undone.</string>
+    <string name="company_delete_failed_detail">Delete failed: %1$s</string>
+    <string name="company_empty">No providers yet</string>
+    <string name="company_name_label">Provider name</string>
+    <string name="company_name_placeholder">Select or enter a provider name</string>
+    <string name="company_name_required">Enter a provider name</string>
+    <string name="company_url_label">Provider URL</string>
+    <string name="company_url_required">Enter a provider URL</string>
+    <string name="company_api_key_label">API key</string>
+    <string name="company_api_key_value">API key: %1$s</string>
+    <string name="company_api_key_required">Enter an API key</string>
+    <string name="company_toggle_key_visibility">Toggle key visibility</string>
+    <string name="company_presets_all">Common providers</string>
+    <string name="company_presets_matched">%1$d providers matched</string>
+    <string name="company_no_match_hint">No match. Keep typing to add it manually</string>
+    <string name="company_save">Save</string>
+    <string name="company_updated">Provider updated</string>
+    <string name="company_added">Provider added</string>
+    <string name="company_deleted">Provider deleted</string>
+    <string name="company_load_failed_detail">Load failed: %1$s</string>
+</resources>

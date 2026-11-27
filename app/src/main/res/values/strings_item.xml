@@ -1,0 +1,55 @@
+<resources>
+    <!-- ══════════ AIItemScreen 新增 item_* ══════════ -->
+    <string name="item_select_at_least_one">请至少选择一项</string>
+    <string name="item_tab_recommend">经典推荐</string>
+    <string name="item_tab_adventure">故事冒险</string>
+    <string name="item_refresh_roles_desc">清空本地并重新加载角色</string>
+    <string name="item_refresh_rooms_desc">清空本地并重新加载房间</string>
+    <string name="item_load_failed_check_network">加载失败，请检查网络</string>
+    <string name="item_retry">重试</string>
+    <string name="item_syncing_cloud">正在同步云端数据…</string>
+
+    <!-- ══════════ AIItemViewModel 新增 item_* ══════════ -->
+    <string name="item_load_roles_failed_detail">加载角色失败: %1$s</string>
+    <string name="item_load_rooms_failed_detail">加载聊天室失败: %1$s</string>
+    <string name="item_clear_roles_failed_detail">清空本地角色失败: %1$s</string>
+    <string name="item_clear_rooms_failed_detail">清空本地房间失败: %1$s</string>
+    <string name="item_local_data_load_failed_retry">本地数据加载失败，请重试</string>
+    <string name="item_load_failed_detail">加载失败: %1$s</string>
+    <string name="item_login_failed_code">登录失败 (%1$d)</string>
+    <string name="item_server_response_abnormal">服务器响应异常</string>
+    <string name="item_cloud_session_expired">云端登录已失效，已切换为本地模式</string>
+    <string name="item_create_scene_failed_detail">创建场景失败: %1$s</string>
+    <string name="item_init_room_scene_failed_detail">初始化聊天室场景失败: %1$s</string>
+    <string name="item_load_scene_failed_detail">加载场景失败: %1$s</string>
+    <string name="item_search_error_detail">搜索出错: %1$s</string>
+    <string name="item_relogin_required">请重新登录以获取云端访问权限</string>
+    <string name="item_no_cloud_service">未找到可用的云端服务</string>
+    <string name="item_fetch_cloud_roles_failed_code">获取云端角色失败，HTTP %1$d</string>
+    <string name="item_cloud_response_abnormal">云端返回异常: %1$s</string>
+    <string name="item_unknown_error">未知错误</string>
+    <string name="item_no_cloud_roles">云端暂无公开角色</string>
+    <string name="item_cloud_roles_synced_page">成功获取 %1$d 个云端角色（第 %2$d/%3$d 页）</string>
+    <string name="item_cloud_roles_page_appended">追加第 %1$d 页，新增 %2$d 个角色</string>
+    <string name="item_fetch_cloud_roles_error_detail">获取云端角色出错: %1$s</string>
+    <string name="item_fetch_cloud_rooms_failed_code">获取云端房间失败，HTTP %1$d</string>
+    <string name="item_no_cloud_rooms">云端暂无房间数据</string>
+    <string name="item_adventure_sync_success_page">冒险数据同步成功！%1$d个房间，共 %2$d 条记录（第 %3$d/%4$d 页）</string>
+    <string name="item_adventure_page_appended">追加第 %1$d 页，%2$d 个房间</string>
+    <string name="item_sync_failed_detail">同步失败: %1$s</string>
+    <string name="item_fetch_cloud_rooms_error_detail">获取云端房间出错: %1$s</string>
+    <string name="item_fetch_adventure_failed_code">获取云端冒险数据失败，HTTP %1$d</string>
+    <string name="item_no_cloud_adventure">云端冒险数据为空</string>
+    <string name="item_adventure_sync_success_detail">冒险数据同步成功！%1$d个房间，共 %2$d 条记录（地图%3$d，怪物%4$d，物品%5$d，装备%6$d，战力%7$d，角色%8$d）</string>
+    <string name="item_load_more_hint">" —— 下滑加载更多"</string>
+    <string name="item_fetch_adventure_error_detail">获取云端冒险数据出错: %1$s</string>
+
+    <!-- ══════════ 探索区 explore_* ══════════ -->
+    <string name="explore_search_roles">搜索角色...</string>
+    <string name="explore_search_rooms">搜索聊天室...</string>
+    <string name="explore_loading_more">加载中…</string>
+    <string name="explore_no_more">没有更多信息了</string>
+    <string name="explore_tag_all">全部</string>
+    <string name="explore_no_rooms">暂无聊天室数据</string>
+    <string name="explore_no_results">未找到相关结果</string>
+</resources>
