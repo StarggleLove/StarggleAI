@@ -1,5 +1,7 @@
 # StarggleAI
 
+[English](README_EN.md) | 简体中文
+
 开源的**机器人对话训练**工程：以 agent 智能体架构与多路异步 LLM「导演链」为核心，为具名角色的对话机器人提供长线会话规划、剧情指导与状态对账能力，支持单角色会话与多角色会话室两种形态。
 
 - **架构**：MVVM（Jetpack Compose + Room + Retrofit），单 Activity 导航
