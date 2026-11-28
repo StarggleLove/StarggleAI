@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -30,27 +31,30 @@ class EmbeddingBackfillTest {
         val userUpdates = mutableListOf<Pair<String, String?>>()
         var emotionsDeleted = 0
 
-        private fun <T> page(all: List<T>, limit: Int, offset: Int): List<T> =
-            if (offset >= all.size) emptyList() else all.drop(offset).take(limit)
+        // 模拟真实 SQL 语义：失败置空的行（embedding_vector 置 NULL）退出后续候选集。
+        // 没有这个收缩，OFFSET 分页与 keyset 在本测试上产出相同序列，测试失去判别力。
+        private val nulledRagIds = mutableSetOf<String>()
 
-        override suspend fun ragBatch(limit: Int, offset: Int): List<RagChunkBackfillRow> =
-            page(ragRows, limit, offset)
+        // 模拟 SQL：主键升序 + keyset 过滤（pk > afterId）；各列表按主键升序构造
+        override suspend fun ragBatch(limit: Int, afterId: String): List<RagChunkBackfillRow> =
+            ragRows.filter { it.chunkId > afterId && it.chunkId !in nulledRagIds }.take(limit)
 
         override suspend fun updateRagVectors(updates: List<Pair<String, String?>>) {
             ragUpdates += updates
             events += updates.map { "rag:${it.first}" }
+            nulledRagIds += updates.filter { it.second == null }.map { it.first }
         }
 
-        override suspend fun roomDialogueBatch(limit: Int, offset: Int): List<RoomDialogueBackfillRow> =
-            page(roomRows, limit, offset)
+        override suspend fun roomDialogueBatch(limit: Int, afterId: Int): List<RoomDialogueBackfillRow> =
+            roomRows.filter { it.roomHistoryId > afterId }.take(limit)
 
         override suspend fun updateRoomDialogueVectors(updates: List<Pair<Int, String?>>) {
             roomUpdates += updates
             events += updates.map { "room:${it.first}" }
         }
 
-        override suspend fun userDialogueBatch(limit: Int, offset: Int): List<UserDialogueBackfillRow> =
-            page(userRows, limit, offset)
+        override suspend fun userDialogueBatch(limit: Int, afterId: String): List<UserDialogueBackfillRow> =
+            userRows.filter { it.historyId > afterId }.take(limit)
 
         override suspend fun updateUserDialogueVectors(updates: List<Pair<String, String?>>) {
             userUpdates += updates
@@ -201,6 +205,47 @@ class EmbeddingBackfillTest {
         assertTrue(EmbeddingBackfill(store, embedder, FakeMeta(null, events)).runIfNeeded())
 
         assertNull(store.ragUpdates.single().second)
+    }
+
+    @Test
+    fun `failed batches do not skip unprocessed rows`() = runTest {
+        // 回归：分页遇失败置空行不得跳过未处理的旧行，多批混合成败须全量覆盖且不重复
+        val rows = (1..5).map { RagChunkBackfillRow("c$it", "key_moment", "内容$it") }
+        val store = FakeStore(
+            ragRows = rows, roomRows = emptyList(), userRows = emptyList(), events = events
+        )
+        val embedder = FakeEmbedder(failText = { it.endsWith("1") || it.endsWith("3") || it.endsWith("5") })
+
+        assertTrue(EmbeddingBackfill(store, embedder, FakeMeta(null, events), batchSize = 2).runIfNeeded())
+
+        assertEquals(rows.map { it.chunkId }, store.ragUpdates.map { it.first })
+    }
+
+    @Test
+    fun `engine unavailable aborts run and marker is not written`() = runTest {
+        // 回归：引擎级不可用须中止整趟上抛，而非被当单行失败吞掉清空整表后假装成功
+        val store = FakeStore(
+            ragRows = listOf(RagChunkBackfillRow("c1", "key_moment", "内容")),
+            roomRows = listOf(RoomDialogueBackfillRow(1, "问", "答", null)),
+            userRows = emptyList(), events = events
+        )
+        val meta = FakeMeta(null, events)
+        val embedder = object : TextEmbedder {
+            override fun embedQuery(text: String): FloatArray = throw EmbeddingUnavailableException("引擎不可用")
+            override fun embedDocument(text: String): FloatArray = throw EmbeddingUnavailableException("引擎不可用")
+        }
+
+        try {
+            EmbeddingBackfill(store, embedder, meta).runIfNeeded()
+            fail("应上抛 EmbeddingUnavailableException")
+        } catch (expected: EmbeddingUnavailableException) {
+            // 引擎级失败中止整趟
+        }
+
+        assertNull(meta.value)                     // 版本标记不写，下次启动重跑
+        assertEquals(0, store.ragUpdates.size)     // 首批嵌入即中止，整批不落库（旧行向量原样保留）
+        assertEquals(0, store.roomUpdates.size)    // 后续表不再执行
+        assertEquals(0, store.emotionsDeleted)
     }
 
     @Test

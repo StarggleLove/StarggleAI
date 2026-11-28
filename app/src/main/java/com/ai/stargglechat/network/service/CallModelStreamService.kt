@@ -73,6 +73,8 @@ class CallModelStreamService {
         private const val DEFAULT_MAX_TOKENS       = 9000
         private const val GROUP_CHAT_MAX_TOKENS    = 9000
         private const val CLAUDE_THINKING_BUDGET   = 10000  // Claude budget_tokens 默认值
+        private const val CLAUDE_THINKING_MIN      = 1024   // Anthropic budget_tokens 下限，max_tokens 放不下时降级为普通请求
+        private const val GEMINI_THINKING_MIN      = 128    // Gemini thinkingBudget 下限，maxOutputTokens 放不下时降级为普通请求
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         const val SHOW_THINKING_CONTENT = "0"   // 返回给调用方思考内容，1是0否
@@ -338,7 +340,8 @@ class CallModelStreamService {
         json.put("model",    modelName)
         json.put("messages", buildMessages(systemContent, userContent, modelName, inparamSys))
         json.put("stream",   isStream)
-        json.put("max_tokens", calculateMaxTokens(length, systemContent, inparamSys))
+        val maxTokens = calculateMaxTokens(length, systemContent, inparamSys)
+        json.put("max_tokens", maxTokens)
 
         when (provider) {
             // ── Claude ────────────────────────────────────────────────────
@@ -346,10 +349,14 @@ class CallModelStreamService {
                 // Claude 不支持 temperature + thinking 同时出现（会报错）
                 if (!isThink) json.put("temperature", 0.9)
                 if (isThink) {
-                    json.put("thinking", JSONObject().apply {
-                        put("type", "enabled")
-                        put("budget_tokens", CLAUDE_THINKING_BUDGET)
-                    })
+                    // budget_tokens 必须 < max_tokens 且 ≥1024（Anthropic 约束），否则直接 400；
+                    // max_tokens 放不下思考预算时降级为普通请求
+                    if (maxTokens > CLAUDE_THINKING_MIN) {
+                        json.put("thinking", JSONObject().apply {
+                            put("type", "enabled")
+                            put("budget_tokens", minOf(CLAUDE_THINKING_BUDGET, (maxTokens - 512).coerceAtLeast(CLAUDE_THINKING_MIN)))
+                        })
+                    }
                 }
                 // Claude 不支持 repetition_penalty / presence_penalty，不写入
                 if (chatModel == "1" || chatModel == "2") {
@@ -530,10 +537,11 @@ class CallModelStreamService {
         val maxTok = if (length > 0) length else DEFAULT_MAX_TOKENS
         config.put("maxOutputTokens", maxTok)
         config.put("temperature", 0.9)
-        if (isThink) {
+        if (isThink && maxTok > GEMINI_THINKING_MIN) {
             config.put("thinkingConfig", JSONObject().apply {
                 put("includeThoughts", true)
-                put("thinkingBudget",  CLAUDE_THINKING_BUDGET)
+                // thinkingBudget 必须 < maxOutputTokens，否则 400；放不下时降级为普通请求
+                put("thinkingBudget", minOf(CLAUDE_THINKING_BUDGET, (maxTok - 512).coerceAtLeast(GEMINI_THINKING_MIN)))
             })
         }
         json.put("generationConfig", config)

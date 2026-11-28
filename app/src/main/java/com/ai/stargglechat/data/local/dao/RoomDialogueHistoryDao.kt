@@ -266,14 +266,16 @@ interface RoomDialogueHistoryDao {
         limit: Int = 200
     ): List<RoomDialogueHistoryEntity>
 
-    /** 向量重建批查询：按主键稳定排序分页，仅取已带向量的行（重建 = 原位覆写）。 */
+    /** 向量重建批查询：按主键 keyset 游标分页，仅取已带向量的行（重建 = 原位覆写）。
+     *  用 keyset 而非 OFFSET：重建失败的行被置空退出候选集时游标不偏移，不漏行。 */
     @Query("""
         SELECT * FROM room_dialogue_history
-        WHERE embedding_vector IS NOT NULL AND embedding_vector != ''
+        WHERE room_history_id > :afterId
+          AND embedding_vector IS NOT NULL AND embedding_vector != ''
         ORDER BY room_history_id ASC
-        LIMIT :limit OFFSET :offset
+        LIMIT :limit
     """)
-    suspend fun getVectorBackfillBatch(limit: Int, offset: Int): List<RoomDialogueHistoryEntity>
+    suspend fun getVectorBackfillBatch(limit: Int, afterId: Int): List<RoomDialogueHistoryEntity>
 
     /** 定点覆写单行向量；vectorStr 为 NULL 时清空（重建失败的行退出后续扫描与召回）。 */
     @Query("UPDATE room_dialogue_history SET embedding_vector = :vectorStr WHERE room_history_id = :roomHistoryId")

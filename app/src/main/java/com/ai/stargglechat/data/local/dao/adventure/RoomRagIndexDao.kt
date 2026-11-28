@@ -82,14 +82,16 @@ interface RoomRagIndexDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(entities: List<RoomRagIndexEntity>)
 
-    /** 向量重建批查询：按主键稳定排序分页，仅取已带向量的行（重建 = 原位覆写）。 */
+    /** 向量重建批查询：按主键 keyset 游标分页，仅取已带向量的行（重建 = 原位覆写）。
+     *  用 keyset 而非 OFFSET：重建失败的行被置空退出候选集时游标不偏移，不漏行。 */
     @Query("""
         SELECT * FROM room_rag_index
-        WHERE embedding_vector IS NOT NULL AND embedding_vector != ''
+        WHERE chunk_id > :afterId
+          AND embedding_vector IS NOT NULL AND embedding_vector != ''
         ORDER BY chunk_id ASC
-        LIMIT :limit OFFSET :offset
+        LIMIT :limit
     """)
-    suspend fun getVectorBackfillBatch(limit: Int, offset: Int): List<RoomRagIndexEntity>
+    suspend fun getVectorBackfillBatch(limit: Int, afterId: String): List<RoomRagIndexEntity>
 
     /** 定点覆写单行向量；vectorStr 为 NULL 时清空（重建失败的行退出后续扫描与召回）。 */
     @Query("UPDATE room_rag_index SET embedding_vector = :vectorStr WHERE chunk_id = :chunkId")

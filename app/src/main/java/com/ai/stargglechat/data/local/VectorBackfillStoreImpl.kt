@@ -16,8 +16,8 @@ class VectorBackfillStoreImpl(private val db: AppDatabase) : VectorBackfillStore
     private val userDialogueDao = db.userDialogueHistoryDao()
     private val emotionDao = db.emotionVectorInfoDao()
 
-    override suspend fun ragBatch(limit: Int, offset: Int): List<RagChunkBackfillRow> =
-        ragDao.getVectorBackfillBatch(limit, offset).map {
+    override suspend fun ragBatch(limit: Int, afterId: String): List<RagChunkBackfillRow> =
+        ragDao.getVectorBackfillBatch(limit, afterId).map {
             RagChunkBackfillRow(it.chunkId, it.chunkType, it.chunkText)
         }
 
@@ -27,8 +27,8 @@ class VectorBackfillStoreImpl(private val db: AppDatabase) : VectorBackfillStore
         }
     }
 
-    override suspend fun roomDialogueBatch(limit: Int, offset: Int): List<RoomDialogueBackfillRow> =
-        roomDialogueDao.getVectorBackfillBatch(limit, offset).map {
+    override suspend fun roomDialogueBatch(limit: Int, afterId: Int): List<RoomDialogueBackfillRow> =
+        roomDialogueDao.getVectorBackfillBatch(limit, afterId).map {
             RoomDialogueBackfillRow(it.roomHistoryId, it.userDialogue, it.systemDialogue, it.summaryContent)
         }
 
@@ -38,8 +38,8 @@ class VectorBackfillStoreImpl(private val db: AppDatabase) : VectorBackfillStore
         }
     }
 
-    override suspend fun userDialogueBatch(limit: Int, offset: Int): List<UserDialogueBackfillRow> =
-        userDialogueDao.getVectorBackfillBatch(limit, offset).map {
+    override suspend fun userDialogueBatch(limit: Int, afterId: String): List<UserDialogueBackfillRow> =
+        userDialogueDao.getVectorBackfillBatch(limit, afterId).map {
             UserDialogueBackfillRow(it.historyId, it.userDialogue, it.systemDialogue)
         }
 

@@ -571,7 +571,7 @@ $dialogueText
         这是一个多角色场景，需要你分析所有标签要求，参与设计角色${roleName}的回复填充到正文main_content，注意只需要${roleName}回复。
         以下是${roleName}的设定：
         <charDescription>
-        $roomCustomContent
+        $customContentStr
         </charDescription>
 
         以下是用户${userName}的设定：
@@ -650,7 +650,7 @@ $dialogueText
                 你是Mark，专注于合理设计构建世界万物，接下来以需要设计一个没有情感的辅助系统。
                 以下是${roleName}的设定：
                 <charDescription>
-                $roomCustomContent
+                $customContentStr
                 </charDescription>
                 
                 以下是用户${userName}的设定：

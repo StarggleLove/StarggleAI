@@ -14,19 +14,19 @@ import kotlinx.coroutines.withContext
  */
 interface VectorBackfillStore {
 
-    /** 分批取已带向量的 RAG 片段（按 chunk_id 稳定排序）*/
-    suspend fun ragBatch(limit: Int, offset: Int): List<RagChunkBackfillRow>
+    /** 按 keyset 游标分批取已带向量的 RAG 片段（chunk_id 升序；afterId = 上一批末行主键，首批传空串）*/
+    suspend fun ragBatch(limit: Int, afterId: String): List<RagChunkBackfillRow>
 
     /** 原位覆写向量；value 为 null 表示重建失败置空（退出后续扫描与召回）*/
     suspend fun updateRagVectors(updates: List<Pair<String, String?>>)
 
-    /** 分批取已带向量的房间对话（按 room_history_id 稳定排序）*/
-    suspend fun roomDialogueBatch(limit: Int, offset: Int): List<RoomDialogueBackfillRow>
+    /** 按 keyset 游标分批取已带向量的房间对话（room_history_id 升序；首批传 0）*/
+    suspend fun roomDialogueBatch(limit: Int, afterId: Int): List<RoomDialogueBackfillRow>
 
     suspend fun updateRoomDialogueVectors(updates: List<Pair<Int, String?>>)
 
-    /** 分批取已带向量的单聊对话（按 history_id 稳定排序）*/
-    suspend fun userDialogueBatch(limit: Int, offset: Int): List<UserDialogueBackfillRow>
+    /** 按 keyset 游标分批取已带向量的单聊对话（history_id 升序；首批传空串）*/
+    suspend fun userDialogueBatch(limit: Int, afterId: String): List<UserDialogueBackfillRow>
 
     suspend fun updateUserDialogueVectors(updates: List<Pair<String, String?>>)
 
@@ -125,12 +125,12 @@ class EmbeddingBackfill(
     }
 
     private suspend fun reembedRagIndex() {
-        var offset = 0
+        var afterId = ""
         var processed = 0
         var failed = 0
         while (true) {
             currentCoroutineContext().ensureActive()
-            val batch = store.ragBatch(batchSize, offset)
+            val batch = store.ragBatch(batchSize, afterId)
             if (batch.isEmpty()) break
             val updates = batch.map { row ->
                 val text = if (row.chunkType == CHUNK_TYPE_NPC_MEMORY) {
@@ -143,7 +143,9 @@ class EmbeddingBackfill(
             store.updateRagVectors(updates)
             processed += batch.size
             failed += updates.count { it.second == null }
-            offset += batch.size
+            // 游标推进到本批末行主键：失败置空的行退出候选集也不影响后续批次
+            // （OFFSET 分页会因候选集左移而跳过未处理的旧行）
+            afterId = batch.last().chunkId
             logProgress("room_rag_index", processed, failed)
             delay(batchDelayMs)
         }
@@ -151,12 +153,12 @@ class EmbeddingBackfill(
     }
 
     private suspend fun reembedRoomDialogueHistory() {
-        var offset = 0
+        var afterId = 0
         var processed = 0
         var failed = 0
         while (true) {
             currentCoroutineContext().ensureActive()
-            val batch = store.roomDialogueBatch(batchSize, offset)
+            val batch = store.roomDialogueBatch(batchSize, afterId)
             if (batch.isEmpty()) break
             val updates = batch.map { row ->
                 val systemText = row.summaryContent?.takeIf { it.isNotBlank() } ?: row.systemDialogue ?: ""
@@ -167,7 +169,8 @@ class EmbeddingBackfill(
             store.updateRoomDialogueVectors(updates)
             processed += batch.size
             failed += updates.count { it.second == null }
-            offset += batch.size
+            // 同上：keyset 游标不受失败置空影响，不漏行
+            afterId = batch.last().roomHistoryId
             logProgress("room_dialogue_history", processed, failed)
             delay(batchDelayMs)
         }
@@ -175,12 +178,12 @@ class EmbeddingBackfill(
     }
 
     private suspend fun reembedUserDialogueHistory() {
-        var offset = 0
+        var afterId = ""
         var processed = 0
         var failed = 0
         while (true) {
             currentCoroutineContext().ensureActive()
-            val batch = store.userDialogueBatch(batchSize, offset)
+            val batch = store.userDialogueBatch(batchSize, afterId)
             if (batch.isEmpty()) break
             val updates = batch.map { row ->
                 val combined = "用户：${row.userDialogue ?: ""}。角色：${row.systemDialogue ?: ""}"
@@ -191,7 +194,8 @@ class EmbeddingBackfill(
             store.updateUserDialogueVectors(updates)
             processed += batch.size
             failed += updates.count { it.second == null }
-            offset += batch.size
+            // 同上：keyset 游标不受失败置空影响，不漏行
+            afterId = batch.last().historyId
             logProgress("user_dialogue_history", processed, failed)
             delay(batchDelayMs)
         }
@@ -201,12 +205,16 @@ class EmbeddingBackfill(
     /**
      * 单行重建：成功返回向量串；
      * 失败（异常 / 维度不符 / 全零向量）返回 null，由调用方置空该行旧向量。
+     * 引擎级不可用（[EmbeddingUnavailableException]）上抛中止整趟：
+     * 保留未处理行的旧向量且不写版本标记，下次启动重跑——避免整表被逐批清空后假装成功。
      */
     private suspend fun reembedOrNull(text: String): String? {
         val vector = try {
             embedder.embedDocument(text)
         } catch (ce: CancellationException) {
             throw ce
+        } catch (e: EmbeddingUnavailableException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "重建嵌入失败: ${e.message}")
             return null

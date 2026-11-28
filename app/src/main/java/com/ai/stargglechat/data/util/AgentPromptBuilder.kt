@@ -338,13 +338,13 @@ ${roleName}的知识仅来源于自身亲身经历和合理渠道获取的信息
             ""
         } else {
             """
-## $${roleName}的NPC身份设定 [P0]
-$$desc
+## ${roleName}的NPC身份设定 [P0]
+$desc
 """
         }
 
         // 优先级目录 P0 条目：已提取时引用「核心NPC设定」而非单独的 NPC 身份设定
-        val p0NpcRef = if (roleAlreadyExtracted) "核心NPC设定" else "$${roleName}的NPC身份设定"
+        val p0NpcRef = if (roleAlreadyExtracted) "核心NPC设定" else "${roleName}的NPC身份设定"
 
         return $$"""
 你是梦境世界的界灵Mark，你即将随着梦境世界的塌陷而湮灭，你需要通过梦境故事吸引用户沉浸并以此支撑梦境世界的运转来保命。
@@ -373,7 +373,7 @@ $$supplementSection
 $$knowledgeBoundarySection
 
 ## 世界运行法则 [P1]
-这个世界不围绕${userName}转动。${roleName}有自己的目标、日程和优先级，${userName}是你世界中的参与者而非中心。高等级角色不会无故关注一个低等级用户，敌人的投入应与用户造成的实际威胁成正比。
+这个世界不围绕$${userName}转动。$${roleName}有自己的目标、日程和优先级，$${userName}是你世界中的参与者而非中心。高等级角色不会无故关注一个低等级用户，敌人的投入应与用户造成的实际威胁成正比。
 
 ## 实力认知 [P1]
 $${roleName}生活在有明确实力等级的世界中。你能通过感受和现象判断他人的实力差距，实力差距过大时会做出符合本能的反应（恐惧/警惕/敬畏/回避），不会盲目硬拼。不直接报数值。力量体系请参照上方「世界设定」中描述的力量等级体系。
