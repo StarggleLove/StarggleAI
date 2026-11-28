@@ -37,7 +37,7 @@ class AIModelManageViewModel(application: Application) : AndroidViewModel(applic
 
     // ── Repository 层 ──
     private val aiModelRepo = AiModelInfoRepository(db.aiModelInfoDao())
-    private val companyRepo = CompanyInfoRepository(db.companyInfoDao(), aiModelRepo)
+    private val companyRepo = CompanyInfoRepository(db.companyInfoDao(), aiModelRepo, db)
     private val userInfoRepo = UserInfoRepository(db.userInfoDao())
     private val roleCardRepo = RoleCardRepository(db.roleCardDao())
     private val roleTTSVoiceRepo = RoleTTSVoiceRepository(db.roleTTSVoiceDao())

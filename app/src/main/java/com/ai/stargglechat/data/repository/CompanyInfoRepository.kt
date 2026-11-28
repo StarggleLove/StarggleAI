@@ -1,6 +1,8 @@
 // data/repository/CompanyInfoRepository.kt
 package com.ai.stargglechat.data.repository
 
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import com.ai.stargglechat.data.util.SnowflakeIdGenerator
 import com.ai.stargglechat.data.local.dao.CompanyInfoDao
 import com.ai.stargglechat.data.local.encryption.SecureStorage
@@ -10,7 +12,9 @@ import com.ai.stargglechat.data.util.DataTool
 class CompanyInfoRepository(
     private val dao: CompanyInfoDao,
     // 关联模型仓库，用于级联更新/删除
-    private val aiModelRepo: AiModelInfoRepository? = null
+    private val aiModelRepo: AiModelInfoRepository? = null,
+    // 注入后删除运营商时关联模型与主行同事务（为 null 维持逐条写）
+    private val db: RoomDatabase? = null
 ) {
     private val snowflakeIdGenerator = SnowflakeIdGenerator(datacenterId = 0, workerId = 0)
 
@@ -153,11 +157,17 @@ class CompanyInfoRepository(
         if (userId != null && company.userId != userId) {
             return false
         }
-        // 删除关联模型
-        aiModelRepo?.deleteByCompanyId(comId, userId)
-        // 清除加密存储中的 API Key
+        // 关联模型与主行同事务删除：中途失败整体回滚，
+        // 不会出现"模型配置已删而运营商行还在"的半删状态
+        var companyDeleted = false
+        val deleteAll: suspend () -> Unit = {
+            aiModelRepo?.deleteByCompanyId(comId, userId)
+            companyDeleted = dao.deleteById(comId) > 0
+        }
+        if (db != null) db.withTransaction { deleteAll() } else deleteAll()
+        // SecureStorage 非 DB 资源，事务提交后再清理（失败仅残留孤儿 Key，不破坏 DB 一致性）
         SecureStorage.deleteApiKey(comId)
-        return dao.deleteById(comId) > 0
+        return companyDeleted
     }
 
     /**

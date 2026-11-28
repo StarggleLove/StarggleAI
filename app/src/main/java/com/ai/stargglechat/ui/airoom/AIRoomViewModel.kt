@@ -69,7 +69,8 @@ class AIRoomViewModel(application: Application) : AndroidViewModel(application) 
         summaryRepo = roomDialogueHistorySummaryRepo,
         ragIndexRepo = roomRagIndexRepo,
         roleMemoryRepo = roomMapRoleMemoryRepo,
-        foreshadowingRepo = foreshadowingRepo
+        foreshadowingRepo = foreshadowingRepo,
+        db = db
     )
     private val roomDialogueEventRepo = RoomDialogueEventRepository(db.roomDialogueEventDao())
     private val roomCardSceneRepo = RoomCardSceneRepository(db.roomCardSceneDao())

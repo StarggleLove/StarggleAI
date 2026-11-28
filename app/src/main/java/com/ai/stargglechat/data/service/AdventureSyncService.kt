@@ -1,6 +1,8 @@
 // data/service/AdventureSyncService.kt
 package com.ai.stargglechat.data.service
 
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import com.ai.stargglechat.config.AppLogger
 import com.ai.stargglechat.data.local.entity.RoleCardEntity
 import com.ai.stargglechat.data.local.entity.RoomCardEntity
@@ -19,6 +21,9 @@ import org.json.JSONObject
  * 对齐 FastAPI: adventure_controller.py -> GET /getAllRoomInfo
  *
  * 注意：HTTP 请求由 ViewModel 层发起，本服务仅负责数据解析和存储
+ *
+ * @param db 可选注入 RoomDatabase：注入后单房间数据（卡片/成员/冒险六表）在事务内整体写入，
+ *           中途失败回滚，不留"旧数据已清、新数据未写"的空房间；为 null 维持逐条写
  */
 class AdventureSyncService(
     private val roomCardRepo: RoomCardRepository,
@@ -29,7 +34,8 @@ class AdventureSyncService(
     private val roomMapItemRepo: RoomMapItemRepository,
     private val roomMapEquipRepo: RoomMapEquipRepository,
     private val roomMapPowerRepo: RoomMapPowerRepository,
-    private val roomMapRoleInfoRepo: RoomMapRoleInfoRepository
+    private val roomMapRoleInfoRepo: RoomMapRoleInfoRepository,
+    private val db: RoomDatabase? = null
 ) {
     companion object {
         private const val TAG = "AdventureSyncService"
@@ -69,90 +75,35 @@ class AdventureSyncService(
         var totalEquips = 0
         var totalPowers = 0
         var totalRoleInfos = 0
+        var failedRooms = 0
 
         for (room in rooms) {
+            val roomId = room["roomId"] as? String ?: continue
             try {
-                val roomId = room["roomId"] as? String ?: continue
+                // 单房间整体事务写入：中途失败回滚，不留"旧数据已清、新数据未写"的空房间
+                val counts = if (db != null) {
+                    db.withTransaction { syncOneRoom(roomId, room) }
+                } else {
+                    syncOneRoom(roomId, room)
+                }
                 totalRooms++
-
-                // 同步房间卡片
-                syncRoomCard(room)
-
-                // 同步房间成员
-                syncRoomMembers(roomId, room)
-
-                // 清空该房间旧冒险数据
-                clearRoomAdventureData(roomId)
-
-                // 同步地图
-                val maps = room["roomMaps"] as? List<Map<String, Any?>>
-                if (!maps.isNullOrEmpty()) {
-                    val entities = maps.mapNotNull { parseRoomMap(it, roomId) }
-                    if (entities.isNotEmpty()) {
-                        roomMapRepo.saveAll(entities)
-                        totalMaps += entities.size
-                    }
-                }
-
-                // 同步怪物
-                val monsters = room["roomMapMonster"] as? List<Map<String, Any?>>
-                if (!monsters.isNullOrEmpty()) {
-                    val entities = monsters.mapNotNull { parseRoomMapMonster(it, roomId) }
-                    if (entities.isNotEmpty()) {
-                        roomMapMonsterRepo.saveAll(entities)
-                        totalMonsters += entities.size
-                    }
-                }
-
-                // 同步道具
-                val items = room["roomMapItem"] as? List<Map<String, Any?>>
-                if (!items.isNullOrEmpty()) {
-                    val entities = items.mapNotNull { parseRoomMapItem(it, roomId) }
-                    if (entities.isNotEmpty()) {
-                        roomMapItemRepo.saveAll(entities)
-                        totalItems += entities.size
-                    }
-                }
-
-                // 同步装备
-                val equips = room["roomMapEquip"] as? List<Map<String, Any?>>
-                if (!equips.isNullOrEmpty()) {
-                    val entities = equips.mapNotNull { parseRoomMapEquip(it, roomId) }
-                    if (entities.isNotEmpty()) {
-                        roomMapEquipRepo.saveAll(entities)
-                        totalEquips += entities.size
-                    }
-                }
-
-                // 同步力量等级
-                val powers = room["roomMapPower"] as? List<Map<String, Any?>>
-                if (!powers.isNullOrEmpty()) {
-                    val entities = powers.mapNotNull { parseRoomMapPower(it, roomId) }
-                    if (entities.isNotEmpty()) {
-                        roomMapPowerRepo.saveAll(entities)
-                        totalPowers += entities.size
-                    }
-                }
-
-                // 同步角色信息
-                val roleInfos = room["roomMapRoleInfo"] as? List<Map<String, Any?>>
-                if (!roleInfos.isNullOrEmpty()) {
-                    val entities = roleInfos.mapNotNull { parseRoomMapRoleInfo(it, roomId) }
-                    if (entities.isNotEmpty()) {
-                        roomMapRoleInfoRepo.saveAll(entities)
-                        totalRoleInfos += entities.size
-                    }
-                }
+                totalMaps += counts.maps
+                totalMonsters += counts.monsters
+                totalItems += counts.items
+                totalEquips += counts.equips
+                totalPowers += counts.powers
+                totalRoleInfos += counts.roleInfos
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failedRooms++
                 AppLogger.e(TAG, "同步房间数据失败: room=${room["roomId"]}", e)
             }
         }
 
         val total = totalMaps + totalMonsters + totalItems + totalEquips + totalPowers + totalRoleInfos
         return SyncResult(
-            success = true,
+            success = failedRooms == 0,
             roomCount = totalRooms,
             totalCount = total,
             mapCount = totalMaps,
@@ -160,10 +111,103 @@ class AdventureSyncService(
             itemCount = totalItems,
             equipCount = totalEquips,
             powerCount = totalPowers,
-            roleInfoCount = totalRoleInfos
+            roleInfoCount = totalRoleInfos,
+            error = if (failedRooms > 0) "$failedRooms 个房间同步失败" else null
         ).also {
             AppLogger.d(TAG, "同步完成: $it")
         }
+    }
+
+    /** 单房间同步的写入行数统计 */
+    private data class RoomSyncCounts(
+        val maps: Int,
+        val monsters: Int,
+        val items: Int,
+        val equips: Int,
+        val powers: Int,
+        val roleInfos: Int
+    )
+
+    /** 同步单个房间：卡片、成员、清空旧冒险数据、写入六表。由调用方包事务执行。 */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun syncOneRoom(roomId: String, room: Map<String, Any?>): RoomSyncCounts {
+        // 同步房间卡片
+        syncRoomCard(room)
+
+        // 同步房间成员
+        syncRoomMembers(roomId, room)
+
+        // 清空该房间旧冒险数据
+        clearRoomAdventureData(roomId)
+
+        var maps = 0
+        var monsters = 0
+        var items = 0
+        var equips = 0
+        var powers = 0
+        var roleInfos = 0
+
+        // 同步地图
+        val mapList = room["roomMaps"] as? List<Map<String, Any?>>
+        if (!mapList.isNullOrEmpty()) {
+            val entities = mapList.mapNotNull { parseRoomMap(it, roomId) }
+            if (entities.isNotEmpty()) {
+                roomMapRepo.saveAll(entities)
+                maps = entities.size
+            }
+        }
+
+        // 同步怪物
+        val monsterList = room["roomMapMonster"] as? List<Map<String, Any?>>
+        if (!monsterList.isNullOrEmpty()) {
+            val entities = monsterList.mapNotNull { parseRoomMapMonster(it, roomId) }
+            if (entities.isNotEmpty()) {
+                roomMapMonsterRepo.saveAll(entities)
+                monsters = entities.size
+            }
+        }
+
+        // 同步道具
+        val itemList = room["roomMapItem"] as? List<Map<String, Any?>>
+        if (!itemList.isNullOrEmpty()) {
+            val entities = itemList.mapNotNull { parseRoomMapItem(it, roomId) }
+            if (entities.isNotEmpty()) {
+                roomMapItemRepo.saveAll(entities)
+                items = entities.size
+            }
+        }
+
+        // 同步装备
+        val equipList = room["roomMapEquip"] as? List<Map<String, Any?>>
+        if (!equipList.isNullOrEmpty()) {
+            val entities = equipList.mapNotNull { parseRoomMapEquip(it, roomId) }
+            if (entities.isNotEmpty()) {
+                roomMapEquipRepo.saveAll(entities)
+                equips = entities.size
+            }
+        }
+
+        // 同步力量等级
+        val powerList = room["roomMapPower"] as? List<Map<String, Any?>>
+        if (!powerList.isNullOrEmpty()) {
+            val entities = powerList.mapNotNull { parseRoomMapPower(it, roomId) }
+            if (entities.isNotEmpty()) {
+                roomMapPowerRepo.saveAll(entities)
+                powers = entities.size
+            }
+        }
+
+        // 同步角色信息
+        val roleInfoList = room["roomMapRoleInfo"] as? List<Map<String, Any?>>
+        if (!roleInfoList.isNullOrEmpty()) {
+            val entities = roleInfoList.mapNotNull { parseRoomMapRoleInfo(it, roomId) }
+            if (entities.isNotEmpty()) {
+                roomMapRoleInfoRepo.saveAll(entities)
+                roleInfos = entities.size
+            }
+        }
+
+        return RoomSyncCounts(maps, monsters, items, equips, powers, roleInfos)
     }
 
     // ==================== 私有解析方法 ====================

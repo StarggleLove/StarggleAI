@@ -1,6 +1,8 @@
 // data/service/ChatDealService.kt
 package com.ai.stargglechat.data.service
 
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import com.ai.stargglechat.config.AppLogger
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
@@ -15,6 +17,9 @@ import com.ai.stargglechat.data.util.MessageVariants
 /**
  * chatScree个人聊天数据处理服务（对应原 ai_data_controller.py 逻辑）
  * 负责消息编辑、撤回等操作。
+ *
+ * @param db 可选注入 RoomDatabase：注入后跨表删除（撤回清引用 + 删主记录）在事务内执行，
+ *           中途失败整体回滚；为 null 时维持逐条写的历史行为
  */
 class ChatDealService(
     private val userDialogueHistoryRepo: UserDialogueHistoryRepository,
@@ -22,7 +27,8 @@ class ChatDealService(
     private val roleCardSceneRepo: RoleCardSceneRepository,
     private val userInfoRepo: UserInfoRepository,
     private val chatSummaryInfoRepo: ChatSummaryInfoRepository,
-    private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository
+    private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository,
+    private val db: RoomDatabase? = null
 ) {
 
     companion object {
@@ -233,23 +239,31 @@ class ChatDealService(
                 )
                 val hasRefining = latest.isNotEmpty() && latest[0].refiningDialogue?.isNotBlank() == true
 
-                val isInRecentFive = recentRefined.any { it.historyId == historyId }
+                val needClearRefs = recentRefined.any { it.historyId == historyId } || hasRefining
 
-                if (isInRecentFive || hasRefining) {
-                    // 清空角色认知
-                    val role = roleCardRepo.getByRoleId(roleId)
-                    if (role != null) {
-                        roleCardRepo.updateRole(role.copy(userPerception = null))
+                // 2. 全部写操作放同一事务：跨表删除中途失败整体回滚，不留孤儿引用
+                val deleteAll: suspend () -> Unit = {
+                    if (needClearRefs) {
+                        // 清空角色认知
+                        val role = roleCardRepo.getByRoleId(roleId)
+                        if (role != null) {
+                            roleCardRepo.updateRole(role.copy(userPerception = null))
+                        }
+                        // 将最近5条已精炼记录的 is_refined 置为 0
+                        userDialogueHistoryRepo.updateRecentFiveRefinedToNot(roleId, userId, sceneId)
+                        // 删除关联的 chat_summary_info
+                        chatSummaryInfoRepo.deleteByHistoryId(historyId)
+                        // 删除关联的 user_dialogue_history_summary
+                        userDialogueHistorySummaryRepo.deleteByHistoryId(historyId)
                     }
-                    // 将最近5条已精炼记录的 is_refined 置为 0
-                    userDialogueHistoryRepo.updateRecentFiveRefinedToNot(roleId, userId, sceneId)
-                    // 删除关联的 chat_summary_info
-                    chatSummaryInfoRepo.deleteByHistoryId(historyId)
-                    // 删除关联的 user_dialogue_history_summary
-                    userDialogueHistorySummaryRepo.deleteByHistoryId(historyId)
+                    // 删除主记录
+                    userDialogueHistoryRepo.deleteById(historyId)
                 }
-                // 删除主记录
-                userDialogueHistoryRepo.deleteById(historyId)
+                if (db != null) {
+                    db.withTransaction { deleteAll() }
+                } else {
+                    deleteAll()
+                }
                 return "delete"
             }
 
@@ -285,8 +299,15 @@ class ChatDealService(
                 }
             } else { // system
                 if (!dialogue.systemDialogue.isNullOrBlank()) {
-                    // 将 system_dialogue 置空
-                    userDialogueHistoryRepo.update(dialogue.copy(systemDialogue = ""))
+                    // 将 system_dialogue 置空并同步清空变体位：
+                    // 若残留变体，switchVariant 可把已撤回内容复活写回（回流 prompt/总结/向量）
+                    userDialogueHistoryRepo.update(
+                        dialogue.copy(
+                            systemDialogue = "",
+                            systemDialogueVariants = null,
+                            systemDialogueVariantIndex = null
+                        )
+                    )
                     val updated = userDialogueHistoryRepo.getById(historyId)
                     if ((updated?.userDialogue.isNullOrBlank()) && (updated?.systemDialogue.isNullOrBlank())) {
                         deleteFullRecord()

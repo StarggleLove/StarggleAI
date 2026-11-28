@@ -25,7 +25,7 @@ class AICompanyViewModel(application: Application) : AndroidViewModel(applicatio
 
     // Repository
     private val aiModelRepo = AiModelInfoRepository(db.aiModelInfoDao())
-    private val companyRepo = CompanyInfoRepository(db.companyInfoDao(), aiModelRepo)
+    private val companyRepo = CompanyInfoRepository(db.companyInfoDao(), aiModelRepo, db)
 
     // 业务 Service
     private val companyService = CompanyManageService(companyRepo, aiModelRepo)

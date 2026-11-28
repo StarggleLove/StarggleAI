@@ -128,7 +128,8 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
     private val adventureSyncService = AdventureSyncService(
         roomCardRepo, roomMemberRepo, roleCardRepo, roomMapRepo, roomMapMonsterRepo,
         roomMapItemRepo, roomMapEquipRepo, roomMapPowerRepo,
-        roomMapRoleInfoRepo
+        roomMapRoleInfoRepo,
+        db = db
     )
 
     // ── 本地身份 / 访客模式 ──
@@ -1628,7 +1629,9 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
 
                 // 使用同步服务将房间数据写入本地数据库
                 val result = adventureSyncService.syncAllRooms(currentUserId, dataMap)
-                if (result.success) {
+                // 分页列表容忍部分房间失败（roomCount > 0 即推进页面），
+                // 严格 success 判定仅用于全量同步入口，避免单房间失败卡死列表分页
+                if (result.success || result.roomCount > 0) {
                     // 更新分页状态
                     _cloudRoomsPage.value = page
                     _cloudRoomsTotalPages.value = totalPages

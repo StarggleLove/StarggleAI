@@ -133,4 +133,24 @@ class ChatDealServiceVariantTest {
         assertTrue(result.isFailure)
         coVerify(exactly = 0) { historyRepo.update(any()) }
     }
+
+    @Test
+    fun `recall system message clears variants alongside dialogue`() = runTest {
+        // 回归：撤回 AI 消息若残留变体，switchVariant 可把已撤回内容复活写回（回流上下文）
+        coEvery { historyRepo.getById("h1") } returnsMany listOf(
+            entity(variants = "[\"甲\",\"乙\"]", index = 1),
+            entity(systemDialogue = "") // 撤回写库后的第二次读（userDialogue 非空 → partial 分支）
+        )
+        val captured = slot<UserDialogueHistoryEntity>()
+        coEvery { historyRepo.update(capture(captured)) } just runs
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "system"
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("", captured.captured.systemDialogue)
+        assertNull(captured.captured.systemDialogueVariants)
+        assertNull(captured.captured.systemDialogueVariantIndex)
+    }
 }

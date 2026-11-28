@@ -82,9 +82,8 @@ class CompanyManageService(
             ?: throw NoSuchElementException("运营商不存在")
         if (company.userId != userId) throw SecurityException("无权删除该运营商")
 
-        // 删除关联 AI 模型
-        aiModelRepository.deleteByCompanyId(comId, userId)
-        // 删除运营商
+        // 关联模型由 companyRepository.deleteCompany 在同事务内级联删除，
+        // 不在此处事务外预删，避免"模型已删而运营商回滚保留"的半删状态
         val deleted = companyRepository.deleteCompany(comId, userId)
         if (!deleted) throw Exception("运营商删除失败")
         true

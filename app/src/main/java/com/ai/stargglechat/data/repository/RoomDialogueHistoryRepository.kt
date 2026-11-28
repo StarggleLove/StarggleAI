@@ -1,6 +1,8 @@
 // data/repository/RoomDialogueHistoryRepository.kt
 package com.ai.stargglechat.data.repository
 
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import com.ai.stargglechat.data.local.dao.RoomDialogueHistoryDao
 import com.ai.stargglechat.data.local.entity.RoomDialogueHistoryEntity
 
@@ -9,7 +11,8 @@ class RoomDialogueHistoryRepository(
     private val summaryRepo: RoomDialogueHistorySummaryRepository? = null, // 注入总结仓库，用于撤回时删除总结
     private val ragIndexRepo: com.ai.stargglechat.data.repository.adventure.RoomRagIndexRepository? = null, // RAG索引仓库，撤回时级联清理
     private val roleMemoryRepo: com.ai.stargglechat.data.repository.adventure.RoomMapRoleMemoryRepository? = null, // NPC记忆仓库，撤回时级联清理
-    private val foreshadowingRepo: com.ai.stargglechat.data.repository.adventure.ForeshadowingRepository? = null // 结构化伏笔仓库，撤回时级联清理
+    private val foreshadowingRepo: com.ai.stargglechat.data.repository.adventure.ForeshadowingRepository? = null, // 结构化伏笔仓库，撤回时级联清理
+    private val db: RoomDatabase? = null // 注入后撤回级联在事务内执行（口径同 adventure 包仓库），为 null 维持逐条写
 ) {
 
     // ========== 基础 CRUD ==========
@@ -195,32 +198,25 @@ class RoomDialogueHistoryRepository(
         // 预取该 chatNo 下的所有 roomHistoryId（用于删除后级联清理 RAG/NPC 记忆）
         val historyIdsToClean = dao.getIdsByChatNo(roomId, userId, dialogue.chatNo)
 
-        // 执行撤回：删除整个 chat_no 批次
-        dao.deleteByChatNo(roomId, userId, dialogue.chatNo)
-
-        // 级联清理：删除 RAG 语义索引
-        ragIndexRepo?.let { ragRepo ->
-            for (hid in historyIdsToClean) {
-                try { ragRepo.deleteByHistoryId(hid) } catch (_: Exception) {}
+        // 执行撤回：主删除与全部级联清理放同一事务，中途失败整体回滚
+        // （避免 RAG/记忆/伏笔残留指向已删除记录，被撤回内容仍可被召回）
+        val revokeAll: suspend () -> Unit = {
+            dao.deleteByChatNo(roomId, userId, dialogue.chatNo)
+            ragIndexRepo?.let { ragRepo ->
+                for (hid in historyIdsToClean) ragRepo.deleteByHistoryId(hid)
+            }
+            roleMemoryRepo?.let { memRepo ->
+                for (hid in historyIdsToClean) memRepo.deleteByHistoryId(hid)
+            }
+            foreshadowingRepo?.let { fsRepo ->
+                for (hid in historyIdsToClean) fsRepo.deleteByHistoryId(hid)
+            }
+            // 删除关联总结记录（如果需要）
+            if (needDeleteSummary && summaryRoomHistoryId != null) {
+                summaryRepo?.deleteByRoomHistoryId(summaryRoomHistoryId.toString())
             }
         }
-        // 级联清理：删除 NPC 交互记忆
-        roleMemoryRepo?.let { memRepo ->
-            for (hid in historyIdsToClean) {
-                try { memRepo.deleteByHistoryId(hid) } catch (_: Exception) {}
-            }
-        }
-        // 级联清理：删除结构化伏笔
-        foreshadowingRepo?.let { fsRepo ->
-            for (hid in historyIdsToClean) {
-                try { fsRepo.deleteByHistoryId(hid) } catch (_: Exception) {}
-            }
-        }
-
-        // 删除关联总结记录（如果需要）
-        if (needDeleteSummary && summaryRoomHistoryId != null) {
-            summaryRepo?.deleteByRoomHistoryId(summaryRoomHistoryId.toString())
-        }
+        if (db != null) db.withTransaction { revokeAll() } else revokeAll()
 
         return true
     }
@@ -256,25 +252,17 @@ class RoomDialogueHistoryRepository(
             }
         }
 
-        // 执行撤回：删除单条 AI 回复
-        dao.deleteById(roomHistoryId)
-
-        // 级联清理：删除该条记录的 RAG 语义索引
-        ragIndexRepo?.let { ragRepo ->
-            try { ragRepo.deleteByHistoryId(roomHistoryId) } catch (_: Exception) {}
+        // 执行撤回：主删除与级联清理放同一事务，中途失败整体回滚
+        val revokeAll: suspend () -> Unit = {
+            dao.deleteById(roomHistoryId)
+            ragIndexRepo?.deleteByHistoryId(roomHistoryId)
+            roleMemoryRepo?.deleteByHistoryId(roomHistoryId)
+            foreshadowingRepo?.deleteByHistoryId(roomHistoryId)
+            if (needDeleteSummary && summaryRoomHistoryId != null) {
+                summaryRepo?.deleteByRoomHistoryId(summaryRoomHistoryId.toString())
+            }
         }
-        // 级联清理：删除该条记录的 NPC 交互记忆
-        roleMemoryRepo?.let { memRepo ->
-            try { memRepo.deleteByHistoryId(roomHistoryId) } catch (_: Exception) {}
-        }
-        // 级联清理：删除该条记录的结构化伏笔
-        foreshadowingRepo?.let { fsRepo ->
-            try { fsRepo.deleteByHistoryId(roomHistoryId) } catch (_: Exception) {}
-        }
-
-        if (needDeleteSummary && summaryRoomHistoryId != null) {
-            summaryRepo?.deleteByRoomHistoryId(summaryRoomHistoryId.toString())
-        }
+        if (db != null) db.withTransaction { revokeAll() } else revokeAll()
 
         return true
     }
@@ -292,13 +280,16 @@ class RoomDialogueHistoryRepository(
         val dialogue = dao.getById(roomHistoryId) ?: return false
         if (dialogue.userId != userId || dialogue.roomId != roomId) return false
 
-        // 2. 删除对话记录
-        val deleted = dao.deleteById(roomHistoryId) > 0
-        if (!deleted) return false
+        // 2. 删除对话记录与关联总结（同一事务，避免孤儿总结）
+        var deleted = false
+        val deleteAll: suspend () -> Unit = {
+            deleted = dao.deleteById(roomHistoryId) > 0
+            if (deleted) {
+                summaryRepo?.deleteByRoomHistoryId(roomHistoryId.toString())
+            }
+        }
+        if (db != null) db.withTransaction { deleteAll() } else deleteAll()
 
-        // 3. 删除关联的总结记录
-        summaryRepo?.deleteByRoomHistoryId(roomHistoryId.toString())
-
-        return true
+        return deleted
     }
 }
