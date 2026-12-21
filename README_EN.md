@@ -16,11 +16,11 @@ English · [简体中文](README.md)
 
 ## Screenshots
 
-| Character Plaza | Sessions | Profile | Immersive Chat | Drawer Menu |
+| Character Plaza | Sessions | Profile | Session Panel | Drawer Menu |
 |:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/img/StarggleAndroid01.png" width="160"/> | <img src="docs/img/StarggleAndroid02.png" width="160"/> | <img src="docs/img/StarggleAndroid05.png" width="160"/> | <img src="docs/img/StarggleAndroid03.png" width="160"/> | <img src="docs/img/StarggleAndroid04.png" width="160"/> |
+| <img src="docs/img/StarggleAndroid01.png" width="160"/> | <img src="docs/img/StarggleAndroid02.png" width="160"/> | <img src="docs/img/StarggleAndroid03.png" width="160"/> | <img src="docs/img/StarggleAndroid04.png" width="160"/> | <img src="docs/img/StarggleAndroid05.png" width="160"/> |
 
-> Left to right: **Character Plaza** (category search & recommendations) → **Sessions** (conversation list) → **Profile** (local mode & privacy notes, AI model management, data backup, language switch) → **Immersive chat** (narration/action text, streaming replies, TTS playback) → **Drawer menu** (deep-thinking toggle, character editing, chat history import/export, reply-length hints).
+> Left to right: **Character Plaza** (category search & recommendations) → **Sessions** (conversation list) → **Profile** (local mode & privacy notes, AI model management, data backup, language switch) → **Session panel** (narration/action text, streaming replies, TTS playback) → **Drawer menu** (deep-thinking toggle, character editing, chat history import/export, reply-length hints).
 
 ## Technical Overview
 
