@@ -16,11 +16,11 @@
 
 ## 界面速览
 
-| 角色广场 | 会话列表 | 沉浸式对话 | 会话面板 | 个人中心 |
+| 角色广场 | 会话列表 | 个人中心 | 沉浸式对话 | 抽屉菜单 |
 |:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/img/StarggleAndroid01.png" width="160"/> | <img src="docs/img/StarggleAndroid02.png" width="160"/> | <img src="docs/img/StarggleAndroid03.png" width="160"/> | <img src="docs/img/StarggleAndroid04.png" width="160"/> | <img src="docs/img/StarggleAndroid05.png" width="160"/> |
+| <img src="docs/img/StarggleAndroid01.png" width="160"/> | <img src="docs/img/StarggleAndroid02.png" width="160"/> | <img src="docs/img/StarggleAndroid05.png" width="160"/> | <img src="docs/img/StarggleAndroid03.png" width="160"/> | <img src="docs/img/StarggleAndroid04.png" width="160"/> |
 
-> 从左到右：**角色广场**（分类检索与推荐）→ **会话列表**（多会话一览）→ **沉浸式对话**（旁白/动作文本、流式回复、TTS 播放）→ **会话面板**（深度思考开关、角色编辑、聊天记录导入导出、回复长度建议）→ **个人中心**（本地模式与隐私说明、AI 模型管理、数据备份、语言切换）。
+> 从左到右：**角色广场**（分类检索与推荐）→ **会话列表**（多会话一览）→ **个人中心**（本地模式与隐私说明、AI 模型管理、数据备份、语言切换）→ **沉浸式对话**（旁白/动作文本、流式回复、TTS 播放）→ **抽屉菜单**（深度思考开关、角色编辑、聊天记录导入导出、回复长度建议）。
 
 ## 技术概览
 
