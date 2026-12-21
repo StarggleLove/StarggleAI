@@ -37,6 +37,28 @@ object LlmProviderAdapter {
         "localhost" in url.lowercase() || "127.0.0.1" in url
 
     /**
+     * 默认开启思考的模型白名单（子串匹配，小写比对）。
+     *
+     * 这类混合推理模型的端点默认/强制携带思考：下发禁用参数可能被拒
+     * （OpenRouter 部分端点 400 "Reasoning is mandatory for this endpoint
+     * and cannot be disabled."），或与端点默认行为冲突。
+     * 命中白名单时跳过 reasoning 禁用参数，思考与否交由端点默认行为决定
+     * （客户端展示层仍按思考开关过滤 reasoning_content，不会漏进气泡）。
+     */
+    private val DEFAULT_THINKING_MODEL_PATTERNS = listOf(
+        "glm-5",       // GLM-5 系混合推理（如 glm-5.3-flash）
+        "minimax",     // MiniMax 混合推理（如 minimax-3.1-flash / MiniMax-M2）
+        "deepseek-r1", // 纯推理模型，端点强制 reasoning
+        "gemini",      // Gemini OAI 兼容层不接受 reasoning 对象，思考由 thinkingBudget 控制
+    )
+
+    /** 是否默认开启思考（思考关闭时不对其下发 reasoning 禁用参数）。 */
+    fun isDefaultThinkingModel(modelName: String): Boolean {
+        val m = modelName.lowercase()
+        return DEFAULT_THINKING_MODEL_PATTERNS.any { it in m }
+    }
+
+    /**
      * OpenAI 协议（/chat/completions）地址。
      * - 已以 /chat/completions 结尾 → 原样返回
      * - Gemini 原生地址 → 改走其 OpenAI 兼容层

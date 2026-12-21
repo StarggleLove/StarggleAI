@@ -110,7 +110,9 @@ class CallModelStreamService {
         val chatModel = inparamSys["ChatModel"] as? String
         val provider  = endpoint.provider
         val isThink   = endpoint.isThink
-        val effectiveStream = endpoint.isStream && chatModel != "0" && chatModel != "1" && chatModel != "2" //chatModel=0冒险/1单人/2群聊模式需要非流式获取完整json串解析
+        // chatModel=0冒险/2群聊仍需非流式获取完整json串解析；1单人聊天走 SSE 流式，
+        // 由 ChatStreamService 侧的 MainContentStreamExtractor 从原始增量中逐段提取 main_content
+        val effectiveStream = endpoint.isStream && chatModel != "0" && chatModel != "2"
         val showThinking = SHOW_THINKING_CONTENT == "1"
         AppLogger.d(TAG, "厂商识别: $provider | 模型: ${endpoint.modelName} | 思考: $isThink | 流式: $effectiveStream")
 
@@ -455,15 +457,22 @@ class CallModelStreamService {
             // ── OpenRouter（API 网关）────────────────────────────────────
             Provider.OPENROUTER -> {
                 json.put("temperature", 0.9)
-                if (isThink) {
-                    // 思考模式：显式启用 reasoning
-                    json.put("reasoning", JSONObject().apply {
-                        put("enabled", true)
-                    })
+                // reasoning 开关下发（仅单机模式携带模型名；online 模式由
+                // X-Starggle-Thinking 头在网关侧控制，body 不带）
+                // 非思考模式显式禁用：混合推理模型（如 mimo）端点会默认自行思考，白耗 token；
+                // 默认开思考的白名单模型不下发（部分端点 Reasoning mandatory 会 400）
+                if (modelName.isNotBlank()) {
+                    if (isThink) {
+                        json.put("reasoning", JSONObject().apply {
+                            put("enabled", true)
+                        })
+                    } else if (!LlmProviderAdapter.isDefaultThinkingModel(modelName)) {
+                        json.put("reasoning", JSONObject().apply {
+                            put("enabled", false)
+                            put("exclude", true)
+                        })
+                    }
                 }
-                // 非思考模式不发送 reasoning 字段：部分模型（如 deepseek-r1 等）
-                // 强制要求 reasoning 必须启用，传 enabled=false 会导致 400 错误
-                // "Reasoning is mandatory for this endpoint and cannot be disabled."
                 if(chatModel=="1"||chatModel=="2"){
                     //chatModel=2 群聊模式需要固定返回json格式进行解析，当前只支持deepseek
                     val responseFormat = JSONObject()
@@ -476,6 +485,20 @@ class CallModelStreamService {
             Provider.MIMO -> {
                 json.put("temperature", 0.9)
                 json.put("presence_penalty", 0.1)
+                // reasoning 开关下发：混合推理模型默认自行思考，必须显式禁用才生效；
+                // 默认开思考的白名单模型不下发禁用参数（端点可能强制 reasoning）
+                if (modelName.isNotBlank()) {
+                    if (isThink) {
+                        json.put("reasoning", JSONObject().apply {
+                            put("enabled", true)
+                        })
+                    } else if (!LlmProviderAdapter.isDefaultThinkingModel(modelName)) {
+                        json.put("reasoning", JSONObject().apply {
+                            put("enabled", false)
+                            put("exclude", true)
+                        })
+                    }
+                }
                 if (chatModel == "1" || chatModel == "2") {
                     val responseFormat = JSONObject()
                     responseFormat.put("type", "json_object")
@@ -488,6 +511,19 @@ class CallModelStreamService {
             Provider.OPENAI_COMPAT -> {
                 json.put("temperature",     0.9)
                 json.put("presence_penalty", 0.1)
+                // reasoning 开关下发逻辑与 OpenRouter/MiMo 一致
+                if (modelName.isNotBlank()) {
+                    if (isThink) {
+                        json.put("reasoning", JSONObject().apply {
+                            put("enabled", true)
+                        })
+                    } else if (!LlmProviderAdapter.isDefaultThinkingModel(modelName)) {
+                        json.put("reasoning", JSONObject().apply {
+                            put("enabled", false)
+                            put("exclude", true)
+                        })
+                    }
+                }
                 if (chatModel == "1" || chatModel == "2") {
                     val responseFormat = JSONObject()
                     responseFormat.put("type", "json_object")
@@ -700,7 +736,7 @@ class CallModelStreamService {
                 Provider.QWEN,
                 Provider.MIMO          -> extractReasonerContent(data, isThink, showThinking)
                 Provider.LOCAL_OLLAMA  -> extractOllamaContent(data)
-                else                   -> extractOpenAIContent(data)
+                else                   -> extractOpenAIContent(data, isThink, showThinking)
             }
         } catch (e: IOException) {
             // 内容过滤错误需要向上传播，不能静默吞掉
@@ -734,7 +770,8 @@ class CallModelStreamService {
 
         return when (deltaType) {
             "thinking_delta" -> if (isThink && showThinking) delta.optString("thinking").ifBlank { null } else null
-            "text_delta"     -> delta.optString("text").ifBlank { null }
+            // 流式增量只按空串判断：空白 token（如独立空格）是正文的一部分，不能丢
+            "text_delta"     -> delta.optString("text").ifEmpty { null }
             else             -> null
         }
     }
@@ -759,7 +796,8 @@ class CallModelStreamService {
             val shouldOutputReasoning = isThink && showThinking
             return when {
                 shouldOutputReasoning && reasoning.isNotBlank() -> reasoning
-                content.isNotBlank()              -> content
+                // 流式增量只按空串判断：空白 token（如独立空格）是正文的一部分，不能丢
+                content.isNotEmpty()              -> content
                 else                              -> null
             }
         }
@@ -780,7 +818,7 @@ class CallModelStreamService {
     }
 
     // ── GPT / OpenAI 兼容 ────────────────────────────────────────────────
-    private fun extractOpenAIContent(data: JSONObject): String? {
+    private fun extractOpenAIContent(data: JSONObject, isThink: Boolean = false, showThinking: Boolean = true): String? {
         val choices = data.optJSONArray("choices") ?: return extractDirectContent(data)
         if (choices.length() == 0) return null
         val choice = choices.getJSONObject(0)
@@ -788,10 +826,12 @@ class CallModelStreamService {
         val delta = choice.optJSONObject("delta")
         if (delta != null) {
             val content = delta.optString("content", "")
-            if (content.isNotBlank()) return content
-            // 兜底：部分兼容接口会把内容放在 reasoning
+            // 流式增量只按空串判断：空白 token（如独立空格）是正文的一部分，不能丢
+            if (content.isNotEmpty()) return content
+            // 兜底：部分兼容接口会把正文放在 reasoning（未开思考时）；
+            // 开思考时 reasoning 是思考流，按 showThinking 门控，避免思考文本混进正文
             val reasoning = delta.optString("reasoning", "")
-            if (reasoning.isNotBlank()) return reasoning
+            if (reasoning.isNotBlank() && (!isThink || showThinking)) return reasoning
         }
 
         val message = choice.optJSONObject("message")
@@ -809,7 +849,8 @@ class CallModelStreamService {
      */
     private fun extractOllamaContent(data: JSONObject): String? {
         val message = data.optJSONObject("message") ?: return null
-        return message.optString("content", "").ifBlank { null }
+        // 流式增量只按空串判断：空白 token 是正文的一部分，不能丢
+        return message.optString("content", "").ifEmpty { null }
     }
 
     // ── 直接字段兜底 ─────────────────────────────────────────────────────
@@ -850,7 +891,8 @@ class CallModelStreamService {
                 if (!showThinking && isThought) continue          // 开关关闭时跳过思考内容
                 val text  = part.optString("text", "")
                 // thought=true 为思考内容；目前统一输出（可按需过滤）
-                if (text.isNotBlank()) sb.append(text)
+                // 流式增量只按空串判断：空白 token 是正文的一部分，不能丢
+                if (text.isNotEmpty()) sb.append(text)
             }
             sb.toString().ifBlank { null }
         } catch (e: Exception) {

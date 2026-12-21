@@ -239,10 +239,9 @@ class ChatStreamService(
             modelName = endpoint.modelName
         )
 
-        // 累积完整回复
-        val fullReplyBuilder = StringBuilder()
+        // 流式聚合器：从原始 JSON 增量中提取 main_content，逐段 emit 给 UI
+        val aggregator = ChatReplyStreamAggregator()
         val userContent = sendMap["SendMsg"] as? String ?: ""
-        var summaryContent = ""
         callModelStreamService.getModelResponseStream(
             systemContent = sendMap["SysSetting"] as? String ?: "",
             userContent = userContent,
@@ -250,31 +249,26 @@ class ChatStreamService(
             endpoint = endpoint,
             inparamSys = sendMap
         ).collect { chunk ->
-//            if (chunk.isNullOrBlank() || chunk == "null") return@collect
-//            if (chunk in listOf("「", "」", "「", "」")) return@collect
-//            val cleaned = chunk.replace("\r", "").replace("\n", "")
-//            fullReplyBuilder.append(cleaned)
-//            emit(cleaned)
-            if (!chunk.isNullOrBlank() && chunk != "null") {
+            // 流式增量只按空串判断：空白 token（如独立空格）可能是正文的一部分，不能丢
+            if (!chunk.isNullOrEmpty() && chunk != "null") {
                 if (chunk.startsWith("错误:") || chunk.startsWith("SystemError,")) {
                     throw Exception(chunk)
                 }
 
-                AppLogger.d("完整返回报文：", chunk)
-                val parsed = parseReplyChunk(chunk)
-                if (parsed.mainContent.isBlank()) {
-                    throw Exception("获取大模型返回信息失败")
-                }
-                emit(parsed.mainContent)
-                fullReplyBuilder.append(parsed.mainContent)
-                if (parsed.summaryContent.isNotBlank()) {
-                    summaryContent = parsed.summaryContent
-                }
+                aggregator.feed(chunk)?.let { emit(it) }
             }
         }
+        aggregator.flushTail()?.let { emit(it) }
+
+        // 流结束：流式路径取 summary_content；非流式/异形输出整包兜底补发一次
+        val reply = aggregator.finish()
+        if (reply.fullContent.isBlank()) {
+            throw Exception("获取大模型返回信息失败")
+        }
+        reply.fallbackText?.let { emit(it) }
 
         // 流结束后，自动执行后处理（更新历史记录、触发总结等）
-        handleReply(sendMap, fullReplyBuilder.toString(), summaryContent)
+        handleReply(sendMap, reply.fullContent, reply.summaryContent)
     }.flowOn(Dispatchers.IO)
 
     // ==================== 流式重新生成（改造后，自动后处理） ====================
@@ -308,8 +302,8 @@ class ChatStreamService(
             modelName = endpoint.modelName
         )
 
-        val fullReplyBuilder = StringBuilder()
-        var summaryContent =""
+        // 流式聚合器：从原始 JSON 增量中提取 main_content，逐段 emit 给 UI
+        val aggregator = ChatReplyStreamAggregator()
         callModelStreamService.getModelResponseStream(
             systemContent = sendMap["SysSetting"] as? String ?: "",
             userContent = sendMap["SendMsg"] as? String ?: "",
@@ -317,31 +311,26 @@ class ChatStreamService(
             endpoint = endpoint,
             inparamSys = sendMap
         ).collect { chunk ->
-//            if (chunk.isNullOrBlank() || chunk == "null") return@collect
-//            if (chunk in listOf("「", "」", "「", "」")) return@collect
-//            val cleaned = chunk.replace("\r", "").replace("\n", "")
-//            fullReplyBuilder.append(cleaned)
-//            emit(cleaned)
-            if (!chunk.isNullOrBlank() && chunk != "null") {
+            // 流式增量只按空串判断：空白 token（如独立空格）可能是正文的一部分，不能丢
+            if (!chunk.isNullOrEmpty() && chunk != "null") {
                 if (chunk.startsWith("错误:") || chunk.startsWith("SystemError,")) {
                     throw Exception(chunk)
                 }
 
-                AppLogger.d("完整返回报文：", chunk)
-                val parsed = parseReplyChunk(chunk)
-                if (parsed.mainContent.isBlank()) {
-                    throw Exception("获取大模型返回信息失败")
-                }
-                emit(parsed.mainContent)
-                fullReplyBuilder.append(parsed.mainContent)
-                if (parsed.summaryContent.isNotBlank()) {
-                    summaryContent = parsed.summaryContent
-                }
+                aggregator.feed(chunk)?.let { emit(it) }
             }
         }
+        aggregator.flushTail()?.let { emit(it) }
+
+        // 流结束：流式路径取 summary_content；非流式/异形输出整包兜底补发一次
+        val reply = aggregator.finish()
+        if (reply.fullContent.isBlank()) {
+            throw Exception("获取大模型返回信息失败")
+        }
+        reply.fallbackText?.let { emit(it) }
 
         // 流结束后自动后处理（重回路径：新回复作为新候选追加）
-        handleReply(sendMap, fullReplyBuilder.toString(), summaryContent, isRegenerate = true)
+        handleReply(sendMap, reply.fullContent, reply.summaryContent, isRegenerate = true)
     }.flowOn(Dispatchers.IO)
 
     /**

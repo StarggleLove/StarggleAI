@@ -1,6 +1,7 @@
 package com.ai.stargglechat.network.service
 
 import com.ai.stargglechat.config.AppLogger
+import com.ai.stargglechat.network.llm.LlmProviderAdapter
 import com.ai.stargglechat.network.service.CallModelStreamService.Provider
 import io.mockk.*
 import org.json.JSONArray
@@ -187,6 +188,12 @@ class CallModelStreamServiceTest {
         assertNull(result)
     }
 
+    @Test
+    fun `Claude whitespace text delta preserved`() {
+        val line = """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":" "}}"""
+        assertEquals(" ", service.parseStreamChunk(line, Provider.CLAUDE))
+    }
+
     // ==================== parseStreamChunk: DeepSeek / Grok / Qwen ====================
 
     @Test
@@ -208,6 +215,12 @@ class CallModelStreamServiceTest {
         val line = """data: {"choices":[{"delta":{"reasoning_content":"思考中"}}]}"""
         val result = service.parseStreamChunk(line, Provider.DEEPSEEK, isThink = false)
         assertNull(result)
+    }
+
+    @Test
+    fun `DeepSeek whitespace content delta preserved`() {
+        val line = """data: {"choices":[{"delta":{"content":" "}}]}"""
+        assertEquals(" ", service.parseStreamChunk(line, Provider.DEEPSEEK))
     }
 
     @Test
@@ -256,6 +269,29 @@ class CallModelStreamServiceTest {
     }
 
     @Test
+    fun `OpenAI whitespace content delta preserved`() {
+        // 独立空白 token 是正文的一部分，流式下不能丢
+        val line = """data: {"choices":[{"delta":{"content":" "}}]}"""
+        assertEquals(" ", service.parseStreamChunk(line, Provider.GPT))
+    }
+
+    @Test
+    fun `OpenAI reasoning delta suppressed when thinking enabled and showThinking off`() {
+        // 开思考时 reasoning 是思考流：showThinking=false（生产常量）不得混进正文
+        val line = """data: {"choices":[{"delta":{"reasoning":"思考碎片"}}]}"""
+        assertNull(service.parseStreamChunk(line, Provider.GPT, isThink = true, showThinking = false))
+    }
+
+    @Test
+    fun `OpenAI reasoning delta emitted when thinking enabled and showThinking on`() {
+        val line = """data: {"choices":[{"delta":{"reasoning":"思考碎片"}}]}"""
+        assertEquals(
+            "思考碎片",
+            service.parseStreamChunk(line, Provider.GPT, isThink = true, showThinking = true)
+        )
+    }
+
+    @Test
     fun `OpenAI compat default provider`() {
         val line = """data: {"choices":[{"delta":{"content":"default"}}]}"""
         val result = service.parseStreamChunk(line, Provider.OPENAI_COMPAT)
@@ -276,6 +312,12 @@ class CallModelStreamServiceTest {
         val line = """{"model":"llama3","message":{"role":"assistant","content":"结束了"},"done":true}"""
         val result = service.parseStreamChunk(line, Provider.LOCAL_OLLAMA)
         assertEquals("结束了", result)
+    }
+
+    @Test
+    fun `Ollama whitespace content preserved`() {
+        val line = """{"model":"llama3","message":{"role":"assistant","content":" "},"done":false}"""
+        assertEquals(" ", service.parseStreamChunk(line, Provider.LOCAL_OLLAMA))
     }
 
     // ==================== parseStreamChunk: content filter detection ====================
@@ -431,6 +473,63 @@ class CallModelStreamServiceTest {
         assertFalse("Whitespace between brackets should be collapsed to one newline", result.contains("」\n\n「"))
     }
 
+    // ==================== buildRequest: reasoning 开关下发 ====================
+
+    @Test
+    fun `isDefaultThinkingModel matches whitelist patterns`() {
+        assertTrue(LlmProviderAdapter.isDefaultThinkingModel("zai/glm-5.3-flash"))
+        assertTrue(LlmProviderAdapter.isDefaultThinkingModel("MiniMax-M2"))
+        assertTrue(LlmProviderAdapter.isDefaultThinkingModel("minimax-3.1-flash"))
+        assertTrue(LlmProviderAdapter.isDefaultThinkingModel("deepseek/deepseek-r1"))
+        assertFalse(LlmProviderAdapter.isDefaultThinkingModel("xiaomi/mimo-v2.6-flash"))
+        assertFalse(LlmProviderAdapter.isDefaultThinkingModel("deepseek-chat"))
+        assertFalse(LlmProviderAdapter.isDefaultThinkingModel(""))
+    }
+
+    @Test
+    fun `MiMo reasoning disabled when think off`() {
+        val body = buildRequestBody("xiaomi/mimo-v2.6-flash", isThink = false, provider = Provider.MIMO)
+        val reasoning = body.getJSONObject("reasoning")
+        assertEquals(false, reasoning.getBoolean("enabled"))
+        assertEquals(true, reasoning.getBoolean("exclude"))
+    }
+
+    @Test
+    fun `MiMo reasoning enabled when think on`() {
+        val body = buildRequestBody("xiaomi/mimo-v2.6-flash", isThink = true, provider = Provider.MIMO)
+        assertEquals(true, body.getJSONObject("reasoning").getBoolean("enabled"))
+    }
+
+    @Test
+    fun `OpenRouter reasoning disabled when think off`() {
+        val body = buildRequestBody("xiaomi/mimo-v2.6-flash", isThink = false, provider = Provider.OPENROUTER)
+        val reasoning = body.getJSONObject("reasoning")
+        assertEquals(false, reasoning.getBoolean("enabled"))
+        assertEquals(true, reasoning.getBoolean("exclude"))
+    }
+
+    @Test
+    fun `OpenAI compat whitelisted model skips reasoning disable`() {
+        // 默认开思考的白名单模型（glm-5 系 / minimax 系）：思考关闭时不下发禁用参数
+        val glm = buildRequestBody("zai/glm-5.3-flash", isThink = false, provider = Provider.OPENAI_COMPAT)
+        assertFalse("glm 白名单模型不应携带 reasoning 字段", glm.has("reasoning"))
+        val minimax = buildRequestBody("minimax-3.1-flash", isThink = false, provider = Provider.OPENAI_COMPAT)
+        assertFalse("minimax 白名单模型不应携带 reasoning 字段", minimax.has("reasoning"))
+    }
+
+    @Test
+    fun `OpenRouter whitelisted model skips reasoning disable`() {
+        val body = buildRequestBody("deepseek/deepseek-r1", isThink = false, provider = Provider.OPENROUTER)
+        assertFalse("强制 reasoning 端点不应携带禁用参数", body.has("reasoning"))
+    }
+
+    @Test
+    fun `blank model name sends no reasoning params`() {
+        // online 模式 modelName 为空，思考由 X-Starggle-Thinking 头在网关侧控制
+        val body = buildRequestBody("", isThink = false, provider = Provider.OPENROUTER)
+        assertFalse(body.has("reasoning"))
+    }
+
     // ==================== 反射辅助 ====================
 
     /** 反射调用 private detectProvider */
@@ -440,6 +539,28 @@ class CallModelStreamServiceTest {
         )
         method.isAccessible = true
         return method.invoke(service, modelName, url) as Provider
+    }
+
+    /** 反射调用 private buildRequest（tools 传 null） */
+    @Suppress("UNCHECKED_CAST")
+    private fun buildRequestBody(modelName: String, isThink: Boolean, provider: Provider): JSONObject {
+        val method = CallModelStreamService::class.java.getDeclaredMethod(
+            "buildRequest",
+            String::class.java,        // systemContent
+            String::class.java,        // userContent
+            Int::class.javaPrimitiveType, // length
+            String::class.java,        // modelName
+            Boolean::class.javaPrimitiveType, // isThink
+            Boolean::class.javaPrimitiveType, // isStream
+            Provider::class.java,      // provider
+            Map::class.java,           // inparamSys
+            JSONArray::class.java      // tools
+        )
+        method.isAccessible = true
+        return method.invoke(
+            service, "sys", "user", 0, modelName, isThink, false, provider,
+            mapOf("ChatModel" to "1"), null
+        ) as JSONObject
     }
 
     /** 反射调用 private normalizeParens */
