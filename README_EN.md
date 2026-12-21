@@ -1,8 +1,28 @@
+<div align="center">
+
 # StarggleAI
 
-English | [简体中文](README.md)
-
 An open-source **robot dialogue training** project: built on an agent architecture with a multi-channel asynchronous LLM "director chain", it provides long-range session planning, plot guidance, and state reconciliation for dialogue bots with named characters — in both single-character sessions and multi-character session rooms.
+
+English · [简体中文](README.md)
+
+![License](https://img.shields.io/badge/License-AGPL--3.0-blue)
+![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Language-Kotlin-7F52FF?logo=kotlin&logoColor=white)
+![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
+![minSdk](https://img.shields.io/badge/minSdk-24-green)
+
+</div>
+
+## Screenshots
+
+| Character Plaza | Sessions | Immersive Chat | Session Panel | Profile |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/img/StarggleAndroid01.png" width="160"/> | <img src="docs/img/StarggleAndroid02.png" width="160"/> | <img src="docs/img/StarggleAndroid03.png" width="160"/> | <img src="docs/img/StarggleAndroid04.png" width="160"/> | <img src="docs/img/StarggleAndroid05.png" width="160"/> |
+
+> Left to right: **Character Plaza** (category search & recommendations) → **Sessions** (conversation list) → **Immersive chat** (narration/action text, streaming replies, TTS playback) → **Session panel** (deep-thinking toggle, character editing, chat history import/export, reply-length hints) → **Profile** (local mode & privacy notes, AI model management, data backup, language switch).
+
+## Technical Overview
 
 - **Architecture**: MVVM (Jetpack Compose + Room + Retrofit), single-Activity navigation
 - **Database**: Room (31 tables / 29 DAOs)
@@ -11,9 +31,14 @@ An open-source **robot dialogue training** project: built on an agent architectu
 
 ## Features
 
+### Conversation Forms
+
 - **Single-character sessions**: streaming replies, opening-line editing, suggested replies, backgrounds, TTS, JSON structured output, history import/export
 - **Multi-character session rooms**: speaker routing across characters, narrator "Mark" system (auto/manual), scene switching, tap a character to trigger a line
 - **Adventure mode**: ReAct loop with tool calls (search_world / search_role), `[STATE]` markers, background async chains (summary / character snapshot / memory index / world-state reconciliation / director arc & plot guidance)
+
+### Access & Content
+
 - **Multi-provider model access**: any OpenAI-compatible endpoint, local Ollama supported; purpose-routed async lanes (async1..15)
 - **Character cards**: create / edit / clone / import / export, scene-level persona and reply-length control
 - **i18n**: Chinese / English, follows system locale
@@ -54,7 +79,11 @@ app/src/main/java/com/ai/stargglechat/
 └── StarggleChatApp.kt   # Application: database init, dependency assembly
 ```
 
-See [starggle.md](starggle.md) and [docs/](docs/) for the full feature inventory.
+## Documentation
+
+- [Feature inventory](starggle.md) — full feature list (Chinese)
+- [Async LLM core business notes](docs/APP异步LLM核心业务说明.md) — 15 async lanes & routing design (Chinese)
+- [On-device embedding model card](docs/EMBEDDING_MODEL.md) — EmbeddingGemma model card
 
 ## A Note on the Native Layer
 
