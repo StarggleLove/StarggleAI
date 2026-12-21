@@ -50,7 +50,7 @@ class PromptBuilderLorebookBlockTest {
         val prompt = build(personality = "冷静克制")
         assertTrue(prompt.contains("<charPersonality>"))
         assertTrue(prompt.contains("冷静克制"))
-        val descEnd = prompt.indexOf("</charDescription>")
+        val descEnd = prompt.indexOf("</char_description>")
         val pStart = prompt.indexOf("<charPersonality>")
         assertTrue(descEnd in 0 until pStart)
     }
@@ -97,7 +97,7 @@ class PromptBuilderLorebookBlockTest {
         assertFalse(prompt.contains("<charPersonality>"))
         assertFalse(prompt.contains("<dialogue_examples>"))
         assertFalse(prompt.contains("<post_history_instructions>"))
-        assertTrue(prompt.contains("<charDescription>"))
+        assertTrue(prompt.contains("<char_description>"))
         assertTrue(prompt.contains("<world_settings>"))
     }
 }
