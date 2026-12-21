@@ -11,6 +11,7 @@ import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.RoleCardSceneRepository
 import com.ai.stargglechat.data.repository.RoomCardRepository
 import com.ai.stargglechat.data.repository.RoomMemberRepository
+import com.ai.stargglechat.data.repository.UserDialogueEventRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
 import com.ai.stargglechat.data.repository.UserInfoRepository
@@ -27,7 +28,9 @@ class RoleCardService(
     private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository,
     private val chatSummaryInfoRepo: ChatSummaryInfoRepository,
     private val roomCardRepo: RoomCardRepository,
-    private val roomMemberRepo: RoomMemberRepository
+    private val roomMemberRepo: RoomMemberRepository,
+    // 单聊事件时间线级联清理（可空默认：既有构造点无需同步改动）
+    private val userDialogueEventRepository: UserDialogueEventRepository? = null
 ) {
     private val snowflakeIdGenerator = SnowflakeIdGenerator(datacenterId = 0, workerId = 0)
 
@@ -418,6 +421,14 @@ class RoleCardService(
             response["dialogueSummaryDeleted"] = deleted
         } catch (e: Exception) {
             AppLogger.e(TAG, "删除对话历史总结失败", e)
+        }
+
+        // 3.5 删除单聊事件时间线（三层记忆 Tier 1，注入按 role+user 维度，跨场景整体清空）
+        try {
+            val deleted = userDialogueEventRepository?.deleteByRoleAndUser(roleId, userId) ?: false
+            response["dialogueEventsDeleted"] = deleted
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "删除事件时间线失败", e)
         }
 
         // 4. 重置场景记忆（清空用户感知和场景摘要）

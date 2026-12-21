@@ -69,6 +69,17 @@ object CleanupService {
                 "DELETE FROM room_dialogue_events WHERE scene_id IS NOT NULL AND scene_id NOT IN (SELECT DISTINCT scene_id FROM room_card_scene)"
             ).executeUpdateDelete()
 
+            // 10. user_dialogue_events: 删除 scene_id（非 NULL）不存在于 role_card_scene 的孤儿事件
+            deleted["user_dialogue_events"] = db.compileStatement(
+                "DELETE FROM user_dialogue_events WHERE scene_id IS NOT NULL AND scene_id NOT IN (SELECT DISTINCT scene_id FROM role_card_scene)"
+            ).executeUpdateDelete()
+
+            // 11. user_dialogue_events: 删除 source_history_id 不存在于 user_dialogue_history 的孤儿事件
+            //（TEXT 雪花 ID 用字符串精确比较，不做 CAST 以防精度丢失）
+            deleted["user_dialogue_events_orphan_history"] = db.compileStatement(
+                "DELETE FROM user_dialogue_events WHERE source_history_id IS NOT NULL AND source_history_id NOT IN (SELECT DISTINCT history_id FROM user_dialogue_history)"
+            ).executeUpdateDelete()
+
             val total = deleted.values.sum()
             if (total > 0) {
                 val details = deleted.filter { it.value > 0 }

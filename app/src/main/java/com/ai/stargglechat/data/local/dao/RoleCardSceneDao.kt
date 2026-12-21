@@ -25,4 +25,12 @@ interface RoleCardSceneDao {
     /** 最近创建的会话：主页角色卡进入时优先续上它，而不是最早的那条 */
     @Query("SELECT scene_id FROM role_card_scene WHERE user_id = :userId AND role_id = :roleId ORDER BY scene_id DESC LIMIT 1")
     suspend fun getLatestSceneId(userId: String, roleId: String): String?
+
+    /** 定向覆盖滚动角色认知（总结任务写回，避免整实体 copy 覆盖并发写：编辑中的字段、回复长度等） */
+    @Query("""
+        UPDATE role_card_scene
+        SET user_perception = :userPerception, updated_at = :updatedAt
+        WHERE scene_id = :sceneId
+    """)
+    suspend fun updateUserPerception(sceneId: String, userPerception: String, updatedAt: Long): Int
 }

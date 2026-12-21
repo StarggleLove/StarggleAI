@@ -58,9 +58,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val roleCardSceneRepo = RoleCardSceneRepository(db.roleCardSceneDao())
     private val userDialogueHistoryRepo = UserDialogueHistoryRepository(db.userDialogueHistoryDao())
     private val userDialogueHistorySummaryRepo = UserDialogueHistorySummaryRepository(db.userDialogueHistorySummaryDao())
+    private val userDialogueEventRepo = UserDialogueEventRepository(db.userDialogueEventDao())
     private val chatSummaryInfoRepo = ChatSummaryInfoRepository(db.chatSummaryInfoDao())
-    private val emotionVectorInfoRepo = EmotionVectorInfoRepository(db.emotionVectorInfoDao())
-    private val aiSwitchRepo = AiSwitchRepository(db.aiSwitchDao())
     private val userPossibleDialogueRepo = UserPossibleDialogueRepository(db.userPossibleDialogueDao())
     private val roomCardRepo = RoomCardRepository(db.roomCardDao())
     private val roomMemberRepo = RoomMemberRepository(db.roomMemberDao())
@@ -79,8 +78,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val callModelStreamService = CallModelStreamService()
     private val roleContentSummaryService = RoleContentSummaryService(
         chatSummaryInfoRepo, userDialogueHistoryRepo,
-        userDialogueHistorySummaryRepo, roleCardRepo,
-        deepSeekService, roleCardSceneRepo, llmConfigResolver
+        roleCardRepo,
+        deepSeekService, roleCardSceneRepo, llmConfigResolver,
+        userDialogueEventRepo
     )
 
     // ── 业务 Service 层 ──
@@ -88,11 +88,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val roleCardService = RoleCardService(
         roleCardRepo, userInfoRepo, roleCardSceneRepo,
         userDialogueHistoryRepo, userDialogueHistorySummaryRepo,
-        chatSummaryInfoRepo, roomCardRepo, roomMemberRepo
+        chatSummaryInfoRepo, roomCardRepo, roomMemberRepo,
+        userDialogueEventRepo
     )
     private val chatDealService = ChatDealService(
         userDialogueHistoryRepo, roleCardRepo, roleCardSceneRepo,
         userInfoRepo, chatSummaryInfoRepo, userDialogueHistorySummaryRepo,
+        userDialogueEventRepository = userDialogueEventRepo,
         db = db
     )
     // 进程级单例；引擎未就绪时 embed 抛 EmbeddingUnavailableException，
@@ -100,11 +102,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val embeddingService by lazy { EmbeddingService.getInstance(getApplication()) }
     private val chatStreamService = ChatStreamService(viewModelScope,
         userInfoRepo, roleCardRepo, userDialogueHistoryRepo,
-        userDialogueHistorySummaryRepo, chatSummaryInfoRepo,
-        aiSwitchRepo,
+        chatSummaryInfoRepo,
         deepSeekService, callModelStreamService, llmConfigResolver, roleContentSummaryService,
-        roleCardSceneRepo, embeddingService,
-        emotionVectorInfoRepo, lorebookService
+        roleCardSceneRepo, embeddingService, lorebookService
     )
     private val characterCardService = CharacterCardService(getApplication(), roleCardRepo,
         roleCardSceneRepo, lorebookService)

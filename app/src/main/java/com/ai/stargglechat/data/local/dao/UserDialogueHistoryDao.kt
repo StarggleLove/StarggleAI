@@ -2,6 +2,7 @@
 package com.ai.stargglechat.data.local.dao
 
 import androidx.room.*
+import com.ai.stargglechat.data.local.entity.EmbeddingRowRef
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 
 @Dao
@@ -195,4 +196,57 @@ interface UserDialogueHistoryDao {
     /** 定点覆写单行向量；vectorStr 为 NULL 时清空（重建失败的行退出后续扫描与召回）。 */
     @Query("UPDATE user_dialogue_history SET embedding_vector = :vectorStr WHERE history_id = :historyId")
     suspend fun updateEmbeddingVector(historyId: String, vectorStr: String?)
+
+    /**
+     * 深度记忆召回投影：只取向量召回所需四列，按 history_id DESC 取最近 N 行
+     * （雪花 TEXT 等宽字典序==数值序，与 getRecentDialogues 同口径），
+     * 避免语料增长后 SELECT * 全实体载入。
+     */
+    @Query("""
+        SELECT history_id, embedding_vector, user_dialogue, system_dialogue
+        FROM user_dialogue_history
+        WHERE role_id = :roleId
+          AND user_id = :userId
+          AND scene_id = :sceneId
+          AND embedding_vector IS NOT NULL AND embedding_vector != ''
+        ORDER BY history_id DESC
+        LIMIT :limit
+    """)
+    suspend fun getEmbeddingRefs(
+        roleId: String,
+        userId: String,
+        sceneId: String,
+        limit: Int
+    ): List<EmbeddingRowRef>
+
+    /** 定向更新总结状态两列（总结任务的并发写与向量写回互不覆盖）。 */
+    @Query("""
+        UPDATE user_dialogue_history
+        SET is_refined_summary = :isRefinedSummary, refining_dialogue = :refiningDialogue
+        WHERE history_id = :historyId
+    """)
+    suspend fun updateSummaryState(historyId: String, isRefinedSummary: String, refiningDialogue: String?): Int
+
+    /**
+     * 定向更新回复状态五列（回复落库主路径）。
+     * 变体两列非重回时原样写回（调用方从写前重读的实体取值），
+     * 使 is_refined_summary / refining_dialogue / embedding_vector 等并发写不被整实体快照覆盖。
+     */
+    @Query("""
+        UPDATE user_dialogue_history
+        SET system_dialogue = :systemDialogue,
+            is_success = :isSuccess,
+            dialogue_time = :dialogueTime,
+            system_dialogue_variants = :systemDialogueVariants,
+            system_dialogue_variant_index = :systemDialogueVariantIndex
+        WHERE history_id = :historyId
+    """)
+    suspend fun updateReplyState(
+        historyId: String,
+        systemDialogue: String,
+        isSuccess: String,
+        dialogueTime: Long,
+        systemDialogueVariants: String?,
+        systemDialogueVariantIndex: Int?
+    ): Int
 }

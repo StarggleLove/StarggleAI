@@ -3,6 +3,7 @@ package com.ai.stargglechat.data.repository
 
 import com.ai.stargglechat.data.util.SnowflakeIdGenerator
 import com.ai.stargglechat.data.local.dao.UserDialogueHistoryDao
+import com.ai.stargglechat.data.local.entity.EmbeddingRowRef
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 import java.util.*
 
@@ -260,4 +261,30 @@ class UserDialogueHistoryRepository(
     ): List<UserDialogueHistoryEntity> {
         return dao.getAllWithEmbeddingVector(roleId, userId, sceneId)
     }
+
+    // ========== 深度记忆召回与定向更新 ==========
+
+    /** 深度记忆召回投影：只取向量召回所需四列，按 history_id DESC 取最近 limit 行 */
+    suspend fun getEmbeddingRefs(roleId: String, userId: String, sceneId: String, limit: Int): List<EmbeddingRowRef> =
+        dao.getEmbeddingRefs(roleId, userId, sceneId, limit)
+
+    /** 定向覆写单行向量（对话后异步向量化与重建共用，避免整实体写回互相覆盖） */
+    suspend fun updateEmbeddingVector(historyId: String, vectorStr: String?) =
+        dao.updateEmbeddingVector(historyId, vectorStr)
+
+    /** 定向更新总结状态两列（总结任务的写回与向量写回/回复落库互不覆盖） */
+    suspend fun updateSummaryState(historyId: String, isRefinedSummary: String, refiningDialogue: String?): Int =
+        dao.updateSummaryState(historyId, isRefinedSummary, refiningDialogue)
+
+    /** 定向更新回复状态五列（回复落库主路径，避免整实体快照覆盖并发写） */
+    suspend fun updateReplyState(
+        historyId: String,
+        systemDialogue: String,
+        isSuccess: String,
+        dialogueTime: Long,
+        systemDialogueVariants: String?,
+        systemDialogueVariantIndex: Int?
+    ): Int = dao.updateReplyState(
+        historyId, systemDialogue, isSuccess, dialogueTime, systemDialogueVariants, systemDialogueVariantIndex
+    )
 }

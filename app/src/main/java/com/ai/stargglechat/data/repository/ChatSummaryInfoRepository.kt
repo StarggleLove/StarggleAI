@@ -31,6 +31,22 @@ class ChatSummaryInfoRepository(private val dao: ChatSummaryInfoDao) {
 
     suspend fun updateSummary(entity: ChatSummaryInfoEntity) = dao.update(entity)
 
+    /**
+     * 定向更新精炼结果（refined_flag + refining_dialogue），
+     * 避免 get→copy→update 整实体写回覆盖并发写入的其他字段。
+     * @return 是否有命中的行（行被删除时返回 false）
+     */
+    suspend fun updateRefineResult(
+        chatSummaryId: String,
+        refinedFlag: String,
+        refiningDialogue: String?
+    ): Boolean = dao.updateRefineResult(
+        chatSummaryId = chatSummaryId,
+        refinedFlag = refinedFlag,
+        refiningDialogue = refiningDialogue,
+        updatedAt = System.currentTimeMillis()
+    ) > 0
+
     suspend fun deleteById(id: String): Boolean = dao.deleteById(id) > 0
 
     suspend fun deleteByRoleUserScene(roleId: String, userId: String, sceneId: String): Int =
@@ -39,41 +55,4 @@ class ChatSummaryInfoRepository(private val dao: ChatSummaryInfoDao) {
     suspend fun deleteByHistoryId(historyId: String): Boolean = dao.deleteByHistoryId(historyId) > 0
 
     suspend fun countByRoleAndUser(roleId: String, userId: String) = dao.countByRoleAndUser(roleId, userId)
-
-    /**
-     * 更新精炼对话内容，并设置为已精炼状态
-     */
-    suspend fun updateRefinedDialogue(chatSummaryId: String, refiningDialogue: String): ChatSummaryInfoEntity? {
-        val existing = dao.getById(chatSummaryId) ?: return null
-        val updated = existing.copy(
-            refiningDialogue = refiningDialogue,
-            refinedFlag = "1",
-            updatedAt = System.currentTimeMillis()
-        )
-        dao.update(updated)
-        return updated
-    }
-
-    /**
-     * 标记为“精炼中”
-     */
-    suspend fun markAsInProgress(chatSummaryId: String): ChatSummaryInfoEntity? {
-        val existing = dao.getById(chatSummaryId) ?: return null
-        val updated = existing.copy(refinedFlag = "2", updatedAt = System.currentTimeMillis())
-        dao.update(updated)
-        return updated
-    }
-
-    /**
-     * 批量更新精炼标志
-     */
-    suspend fun batchUpdateRefinedFlag(ids: List<String>, flag: String): Int {
-        var count = 0
-        for (id in ids) {
-            val existing = dao.getById(id) ?: continue
-            dao.update(existing.copy(refinedFlag = flag, updatedAt = System.currentTimeMillis()))
-            count++
-        }
-        return count
-    }
 }

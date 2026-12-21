@@ -5,6 +5,7 @@ import com.ai.stargglechat.data.util.SnowflakeIdGenerator
 import com.ai.stargglechat.config.AppLogger
 import com.ai.stargglechat.data.local.entity.*
 import com.ai.stargglechat.data.repository.*
+import com.ai.stargglechat.data.service.AdventureAgentService
 import com.ai.stargglechat.data.util.DataTool
 import com.ai.stargglechat.network.llm.LlmConfigResolver
 import com.ai.stargglechat.network.service.DeepSeekService
@@ -13,16 +14,20 @@ import kotlinx.coroutines.*
 class RoleContentSummaryService(
     private val chatSummaryInfoRepository: ChatSummaryInfoRepository,
     private val userDialogueHistoryRepository: UserDialogueHistoryRepository,
-    private val userDialogueHistorySummaryRepository: UserDialogueHistorySummaryRepository,
     private val roleCardRepository: RoleCardRepository,
     private val deepSeekService: DeepSeekService,
     // ========== 新增：注入场景仓库 ==========
     private val roleCardSceneRepository: RoleCardSceneRepository,
-    private val llmConfigResolver: LlmConfigResolver
+    private val llmConfigResolver: LlmConfigResolver,
+    // ========== 单聊事件时间线（三层记忆 Tier 1） ==========
+    private val userDialogueEventRepository: UserDialogueEventRepository
 ) {
     private val snowflakeIdGenerator = SnowflakeIdGenerator(datacenterId = 0, workerId = 0)
     companion object {
         private const val TAG = "RoleContentSummaryService"
+
+        /** Tier 2 滚动角色认知的字符上限（对齐房间模式叙事摘要的量级） */
+        private const val SUMMARY_MAX_CHARS = 600
 
         /** 清理 DeepSeek 响应中的 <think> 标签 */
         fun cleanResponse(content: String): String {
@@ -38,7 +43,6 @@ class RoleContentSummaryService(
         hislist: List<UserDialogueHistoryEntity>,
         sysContent: String,
         userPerContent: String,
-        userPerContentOri: String,
         mode: String,
         paramMap: MutableMap<String, Any?>? = null
     ) {
@@ -51,7 +55,6 @@ class RoleContentSummaryService(
                 hislist = hislist,
                 sysContent = sysContent,
                 userPerContent = userPerContent,
-                userPerContentOri = userPerContentOri,
                 mode = mode,
                 paramMap = paramMap
             )
@@ -98,7 +101,6 @@ class RoleContentSummaryService(
                     hislist = hislist,
                     sysContent = failedSummary.systemSetting,
                     userPerContent = failedSummary.refiningData,
-                    userPerContentOri = "",
                     mode = "3",
                     paramMap = paramMap
                 )
@@ -116,7 +118,6 @@ class RoleContentSummaryService(
         hislist: List<UserDialogueHistoryEntity>,
         sysContent: String,
         userPerContent: String,
-        userPerContentOri: String,
         mode: String,
         paramMap: MutableMap<String, Any?>? = null
     ) {
@@ -150,8 +151,8 @@ class RoleContentSummaryService(
         )
 
         when (mode) {
-            "2" -> processMode2(freshRoleCard, freshHislist, sysContent, userPerContent, inparamSys, paramMap, userPerContentOri)
-            "1" -> processMode1(freshRoleCard, freshHislist, sysContent, userPerContent, inparamSys, paramMap, userPerContentOri)
+            "2" -> processMode2(freshRoleCard, freshHislist, sysContent, userPerContent, inparamSys, paramMap)
+            "1" -> processMode1(freshRoleCard, freshHislist, sysContent, userPerContent, inparamSys, paramMap)
             "3" -> processMode3(freshRoleCard, freshHislist, sysContent, userPerContent, inparamSys, paramMap)
             else -> AppLogger.w(TAG, "未知的总结模式: $mode")
         }
@@ -170,8 +171,7 @@ class RoleContentSummaryService(
         sysContent: String,
         userPerContent: String,
         inparamSys: MutableMap<String, Any>,
-        paramMap: MutableMap<String, Any?>?,
-        userPerContentOri: String
+        paramMap: MutableMap<String, Any?>?
     ) {
         try {
             val usermsg = "把以下内容转换为第一人称陈述形式：{{{$userPerContent}}}\n\n注意仅输出实际陈述内容，不要输出无关内容"
@@ -194,30 +194,20 @@ class RoleContentSummaryService(
             AppLogger.d(TAG, "首次角色认知精炼结果信息: $response")
 
             if (response.isNullOrEmpty()) {
-                chatSummaryInfoRepository.updateSummary(
-                    chatSummary.copy(refinedFlag = "0")
-                )
+                chatSummaryInfoRepository.updateRefineResult(chatSummaryId, "0", null)
                 return
             }
 
             val cleaned = cleanResponse(response)
 
-            chatSummaryInfoRepository.updateSummary(
-                chatSummary.copy(refinedFlag = "1", refiningDialogue = cleaned)
-            )
+            chatSummaryInfoRepository.updateRefineResult(chatSummaryId, "1", cleaned)
 
             // ========== 修改：更新场景卡的 user_perception，而不是角色卡 ==========
             updateUserPerception(sceneId, cleaned)
 
-            // 更新 hislist 中的 is_refined_summary 为 1
+            // 更新 hislist 中的 is_refined_summary 为 1（定向更新，不整实体覆盖）
             for (his in hislist) {
-                userDialogueHistoryRepository.update(
-                    his.copy(isRefinedSummary = "1")
-                )
-            }
-
-            if (paramMap?.get("90001") == "0") {
-                refinedUserDiaSum(roleCard, hislist, userPerContentOri, inparamSys)
+                userDialogueHistoryRepository.updateSummaryState(his.historyId, "1", his.refiningDialogue)
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "处理模式2失败", e)
@@ -230,8 +220,7 @@ class RoleContentSummaryService(
         sysContent: String,
         userPerContent: String,
         inparamSys: MutableMap<String, Any>,
-        paramMap: MutableMap<String, Any?>?,
-        userPerContentOri: String
+        paramMap: MutableMap<String, Any?>?
     ) {
         try {
             val sceneId = paramMap?.get("scene_id") as? String ?: return
@@ -244,57 +233,155 @@ class RoleContentSummaryService(
                 return
             }
 
-            userDialogueHistoryRepository.update(
-                hislist[0].copy(isRefinedSummary = "2", refiningDialogue = "历史对话信息总结中...")
+            userDialogueHistoryRepository.updateSummaryState(
+                hislist[0].historyId, "2", "历史对话信息总结中..."
             )
 
             val chatSummaryId = snowflakeIdGenerator.nextIdString()
+            val usermsg = buildThreeTierSummaryPrompt(roleCard, sceneId, userPerContent)
             val chatSummary = ChatSummaryInfoEntity(
                 chatSummaryId = chatSummaryId,
                 historyId = hislist[0].historyId,
                 userId = roleCard.userId,
                 roleId = roleCard.roleId,
                 systemSetting = sysContent,
-                refiningData = "根据历史对话记录使用第一人称更新旧陈述信息{{{$userPerContent}}}\n\n注意仅输出实际陈述内容，不要输出无关内容",
+                refiningData = usermsg,
                 refinedFlag = "2"
             )
             chatSummaryInfoRepository.createSummary(chatSummary)
 
             inparamSys["ChatModel"] = "0"
-            val usermsg = "根据历史对话记录使用第一人称更新旧陈述信息{{{$userPerContent}}}\n\n注意仅输出实际陈述内容，不要输出无关内容\""
             val response = callDeepSeek(sysContent, usermsg, inparamSys, roleCard.userId)
             AppLogger.d(TAG, "历史聊天记录精炼结果信息: $response")
 
             if (response.isNullOrEmpty()) {
-                chatSummaryInfoRepository.updateSummary(
-                    chatSummary.copy(refinedFlag = "0")
-                )
+                chatSummaryInfoRepository.updateRefineResult(chatSummaryId, "0", null)
                 return
             }
 
             val cleaned = cleanResponse(response)
 
-            chatSummaryInfoRepository.updateSummary(
-                chatSummary.copy(refinedFlag = "1", refiningDialogue = cleaned)
-            )
+            chatSummaryInfoRepository.updateRefineResult(chatSummaryId, "1", cleaned)
 
-            userDialogueHistoryRepository.update(
-                hislist[0].copy(isRefinedSummary = "0", refiningDialogue = cleaned)
-            )
+            // 三层记忆：拆出关键事件入时间线（Tier 1）与更新后的角色认知（Tier 2）
+            val (newEvents, newPerception) = AdventureAgentService.parseMemoryResponse(cleaned, SUMMARY_MAX_CHARS)
+            persistExtractedEvents(roleCard, sceneId, hislist[0].historyId, newEvents)
 
-            // ========== 修改：更新场景卡 user_perception ==========
-            updateUserPerception(sceneId, cleaned)
+            // 摘要为空时保留旧认知，避免把角色认知清空（事件已入时间线，下轮可重建）
+            if (newPerception.isNotBlank()) {
+                updateUserPerception(sceneId, newPerception)
+            }
+
+            // 对话记录只存解析后的认知文本；带 [EVENTS] 标记的原文会经导出/UI 数据面泄漏
+            userDialogueHistoryRepository.updateSummaryState(
+                hislist[0].historyId, "0", newPerception.ifBlank { cleaned }
+            )
 
             // 更新所有早于此记录的 is_refined，标记为已总结，如果总结失败不建议调用该方法，下一次会再次触发总结
             userDialogueHistoryRepository.updateAllIsRefined(
                 hislist[0].roleId, hislist[0].userId, hislist[0].sceneId, hislist[0].historyId
             )
-
-            if (paramMap?.get("90001") == "0") {
-                refinedUserDiaSum(roleCard, hislist, userPerContentOri, inparamSys)
-            }
         } catch (e: Exception) {
             AppLogger.e(TAG, "处理模式1失败", e)
+        }
+    }
+
+    /**
+     * 构建三层记忆总结 prompt（分层口径对齐 RoomAIService.summarizeConversation）：
+     * Tier 0 世界观基础（不可变事实）→ Tier 1 事件时间线（已确认事实）→
+     * Tier 2 旧角色认知（连续性参考，与时间线矛盾时以时间线为准）→ 新对话。
+     * 输出 [EVENTS]/[SUMMARY] 两段，由 [AdventureAgentService.parseMemoryResponse] 解析。
+     */
+    private suspend fun buildThreeTierSummaryPrompt(
+        roleCard: RoleCardEntity,
+        sceneId: String,
+        newDialogues: String
+    ): String {
+        val sceneCard = try {
+            roleCardSceneRepository.getSceneById(sceneId)
+        } catch (_: Exception) {
+            null
+        }
+        val worldFoundation = sceneCard?.dialogueScene?.takeIf { it.isNotBlank() } ?: roleCard.dialogueScene ?: ""
+        val oldPerception = sceneCard?.userPerception?.takeIf { it.isNotBlank() } ?: roleCard.userPerception ?: ""
+        val eventTimeline = try {
+            userDialogueEventRepository.getEventsForSummary(roleCard.roleId, roleCard.userId)
+        } catch (_: Exception) {
+            ""
+        }
+
+        return buildString {
+            if (worldFoundation.isNotBlank()) {
+                appendLine("# 世界观基础（不变的事实，不得违背）")
+                appendLine("<world_foundation>")
+                appendLine(worldFoundation)
+                appendLine("</world_foundation>")
+                appendLine()
+            }
+            if (eventTimeline.isNotBlank()) {
+                appendLine("# 已确认的事件时间线（以下是已发生的事实，核心信息必须保留）")
+                appendLine("<event_timeline>")
+                appendLine(eventTimeline)
+                appendLine("</event_timeline>")
+                appendLine()
+            }
+            if (oldPerception.isNotBlank()) {
+                appendLine("# 现有角色认知（仅供连续性参考，如与事件时间线矛盾，一律以事件时间线为准）")
+                appendLine("<current_memory>")
+                appendLine(oldPerception)
+                appendLine("</current_memory>")
+                appendLine()
+            }
+            appendLine("# 最新对话内容")
+            appendLine("<new_dialogues>")
+            appendLine(newDialogues)
+            appendLine("</new_dialogues>")
+            appendLine()
+            appendLine("请完成两个任务：")
+            appendLine()
+            appendLine("任务一：从最新对话中提取关键事件")
+            appendLine("每条事件一行，格式：- 事件描述")
+            appendLine("只记录有明确变化的事实（去了哪里、做了什么、获得了什么、关系与态度变化），不记录闲聊、猜测或未发生的事。")
+            appendLine("每条事件不超过80字。如果没有值得记录的事件，输出 - 无新事件")
+            appendLine()
+            appendLine("任务二：以${roleCard.roleName}的第一人称生成更新后的角色认知")
+            appendLine("要求：")
+            appendLine("- 世界观基础是不变的事实，不得违背")
+            appendLine("- 事件时间线中的每个事件的核心信息必须保留（不得遗漏或扭曲）")
+            appendLine("- 现有角色认知仅供连续性参考，如与事件时间线矛盾，一律以事件时间线为准")
+            appendLine("- 新旧信息自然融合为连贯的第一人称陈述")
+            appendLine("- 不超过${SUMMARY_MAX_CHARS}字")
+            appendLine()
+            appendLine("输出格式（严格遵守）：")
+            appendLine("[EVENTS]")
+            appendLine("- 事件内容...")
+            appendLine("[SUMMARY]")
+            appendLine("角色认知内容（${SUMMARY_MAX_CHARS}字以内）")
+        }
+    }
+
+    /** 事件落库：失败仅告警，不阻塞摘要写回（口径同 RoomAIService.summarizeConversation） */
+    private suspend fun persistExtractedEvents(
+        roleCard: RoleCardEntity,
+        sceneId: String,
+        sourceHistoryId: String,
+        events: List<String>
+    ) {
+        if (events.isEmpty()) return
+        try {
+            val entities = events.map { eventText ->
+                UserDialogueEventEntity(
+                    eventId = userDialogueEventRepository.nextId(),
+                    roleId = roleCard.roleId,
+                    userId = roleCard.userId,
+                    sceneId = sceneId.takeIf { it.isNotBlank() },
+                    eventText = eventText,
+                    sourceHistoryId = sourceHistoryId
+                )
+            }
+            userDialogueEventRepository.appendEvents(entities, roleCard.roleId, roleCard.userId)
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "事件时间线存储失败", e)
         }
     }
 
@@ -313,62 +400,36 @@ class RoleContentSummaryService(
 
             val chatSummaryId = hislist[0].systemDialogue ?: return
 
+            val existingSummary = chatSummaryInfoRepository.getById(chatSummaryId) ?: return
+
             if (response.isNullOrEmpty()) {
-                chatSummaryInfoRepository.updateSummary(
-                    chatSummaryInfoRepository.getById(chatSummaryId)?.copy(refinedFlag = "0")
-                        ?: return
-                )
+                chatSummaryInfoRepository.updateRefineResult(chatSummaryId, "0", existingSummary.refiningDialogue)
                 return
             }
 
             val cleaned = cleanResponse(response)
 
-            chatSummaryInfoRepository.updateSummary(
-                chatSummaryInfoRepository.getById(chatSummaryId)?.copy(
-                    refinedFlag = "1", refiningDialogue = cleaned
-                ) ?: return
-            )
+            chatSummaryInfoRepository.updateRefineResult(chatSummaryId, "1", cleaned)
 
-            userDialogueHistoryRepository.update(
-                hislist[0].copy(isRefinedSummary = "0", refiningDialogue = cleaned)
-            )
+            // 重试跑的是 mode1 存下的三层 prompt，输出同样是 [EVENTS]/[SUMMARY] 两段：
+            // 必须同样拆解——标记原文写进 user_perception 会逐字回流后续所有 prompt，污染角色认知
+            val (newEvents, newPerception) = AdventureAgentService.parseMemoryResponse(cleaned, SUMMARY_MAX_CHARS)
+            persistExtractedEvents(roleCard, sceneId, hislist[0].historyId, newEvents)
 
             // ========== 修改：更新场景卡 user_perception ==========
-            updateUserPerception(sceneId, cleaned)
+            if (newPerception.isNotBlank()) {
+                updateUserPerception(sceneId, newPerception)
+            }
+
+            userDialogueHistoryRepository.updateSummaryState(
+                hislist[0].historyId, "0", newPerception.ifBlank { cleaned }
+            )
 
             userDialogueHistoryRepository.updateAllIsRefined(
                 hislist[0].roleId, hislist[0].userId, hislist[0].sceneId, hislist[0].historyId
             )
         } catch (e: Exception) {
             AppLogger.e(TAG, "处理模式3失败", e)
-        }
-    }
-
-    private suspend fun refinedUserDiaSum(
-        roleCard: RoleCardEntity,
-        hislist: List<UserDialogueHistoryEntity>,
-        userPerContentOri: String,
-        inparamSys: MutableMap<String, Any>
-    ) {
-        try {
-            val sumSysContent = "把角色对话内容以叙事的方式进行总结，内容简洁和保留重要细节，不要回复无关内容，我将直接把它作为角色记忆进行存储。"
-
-            val response = callDeepSeek(sumSysContent, userPerContentOri, inparamSys, roleCard.userId)
-            if (response.isNullOrEmpty()) return
-
-            val summaryId = snowflakeIdGenerator.nextIdString()
-            userDialogueHistorySummaryRepository.createSummary(
-                UserDialogueHistorySummaryEntity(
-                    userSummaryId = summaryId,
-                    summaryType = "1",
-                    historyId = hislist[0].historyId,
-                    userId = roleCard.userId,
-                    roleId = roleCard.roleId,
-                    userRefiningDialogue = response
-                )
-            )
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "历史深层记忆截留精炼失败", e)
         }
     }
 

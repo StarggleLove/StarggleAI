@@ -24,6 +24,7 @@ import com.ai.stargglechat.data.local.dao.RoomDialogueHistoryDao
 import com.ai.stargglechat.data.local.dao.RoomDialogueHistorySummaryDao
 import com.ai.stargglechat.data.local.dao.RoomMemberDao
 import com.ai.stargglechat.data.local.dao.UserDialogueHistoryDao
+import com.ai.stargglechat.data.local.dao.UserDialogueEventDao
 import com.ai.stargglechat.data.local.dao.UserDialogueHistorySummaryDao
 import com.ai.stargglechat.data.local.dao.UserInfoDao
 import com.ai.stargglechat.data.local.dao.UserPossibleDialogueDao
@@ -60,6 +61,7 @@ import com.ai.stargglechat.data.local.entity.RoomCardSceneEntity
 import com.ai.stargglechat.data.local.entity.RoomDialogueHistoryEntity
 import com.ai.stargglechat.data.local.entity.RoomDialogueHistorySummaryEntity
 import com.ai.stargglechat.data.local.entity.RoomMemberEntity
+import com.ai.stargglechat.data.local.entity.UserDialogueEventEntity
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 import com.ai.stargglechat.data.local.entity.UserDialogueHistorySummaryEntity
 import com.ai.stargglechat.data.local.entity.UserInfoEntity
@@ -110,6 +112,7 @@ import com.ai.stargglechat.data.local.entity.adventure.AdventureWorldOutlineEnti
         RoomMemberEntity::class,
         UserDialogueHistoryEntity::class,
         UserDialogueHistorySummaryEntity::class,
+        UserDialogueEventEntity::class,
         UserInfoEntity::class,
         UserPossibleDialogueEntity::class,
         TTSTaskEntity::class,
@@ -137,10 +140,10 @@ import com.ai.stargglechat.data.local.entity.adventure.AdventureWorldOutlineEnti
         RoomDialogueEventEntity::class,
         RoomMonsterSceneStateEntity::class
     ],
-    // version=7：新增 app_meta 键值表（embedding 模型版本标记，驱动一次性向量重建），
-    // 通过 MIGRATION_6_7_APP_META 保留既有用户数据
+    // version=8：新增 user_dialogue_events 表（1v1 聊天事件时间线，三层记忆 Tier 1），
+    // 通过 MIGRATION_7_8_USER_EVENTS 保留既有用户数据
     // （同 version 改实体会触发 identity hash 崩溃，必须 bump）。
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -162,6 +165,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun roomMemberDao(): RoomMemberDao
     abstract fun userDialogueHistoryDao(): UserDialogueHistoryDao
     abstract fun userDialogueHistorySummaryDao(): UserDialogueHistorySummaryDao
+    abstract fun userDialogueEventDao(): UserDialogueEventDao
     abstract fun userInfoDao(): UserInfoDao
     abstract fun userPossibleDialogueDao(): UserPossibleDialogueDao
     abstract fun ttsTaskDao(): TTSTaskDao
@@ -209,7 +213,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "starggle_chat_db"
             )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL, MIGRATION_4_5_LOREBOOK_CARD_V2, MIGRATION_5_6_DIALOGUE_VARIANTS, MIGRATION_6_7_APP_META)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4_PURPOSE_MODEL, MIGRATION_4_5_LOREBOOK_CARD_V2, MIGRATION_5_6_DIALOGUE_VARIANTS, MIGRATION_6_7_APP_META, MIGRATION_7_8_USER_EVENTS)
                 // 仅作为 v1→2 的旧版逃生口：已注册的 2→3 若校验失败会抛异常，不会被静默清库
                 .fallbackToDestructiveMigration(true)
                 .build()

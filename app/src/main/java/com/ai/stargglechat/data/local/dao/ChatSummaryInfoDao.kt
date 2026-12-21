@@ -55,6 +55,21 @@ interface ChatSummaryInfoDao {
     @Update
     suspend fun update(summary: ChatSummaryInfoEntity)
 
+    /** 定向更新精炼结果三列（总结任务并发写回，替换 get→copy→update 的整实体覆盖） */
+    @Query("""
+        UPDATE chat_summary_info
+        SET refined_flag = :refinedFlag,
+            refining_dialogue = :refiningDialogue,
+            updated_at = :updatedAt
+        WHERE chat_summary_id = :chatSummaryId
+    """)
+    suspend fun updateRefineResult(
+        chatSummaryId: String,
+        refinedFlag: String,
+        refiningDialogue: String?,
+        updatedAt: Long
+    ): Int
+
     @Query("DELETE FROM chat_summary_info WHERE chat_summary_id = :chatSummaryId")
     suspend fun deleteById(chatSummaryId: String): Int
 

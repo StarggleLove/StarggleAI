@@ -28,6 +28,8 @@ class ChatDealService(
     private val userInfoRepo: UserInfoRepository,
     private val chatSummaryInfoRepo: ChatSummaryInfoRepository,
     private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository,
+    // 单聊事件时间线级联清理（可空默认：既有构造点/测试无需同步改动）
+    private val userDialogueEventRepository: com.ai.stargglechat.data.repository.UserDialogueEventRepository? = null,
     private val db: RoomDatabase? = null
 ) {
 
@@ -256,7 +258,8 @@ class ChatDealService(
                         // 删除关联的 user_dialogue_history_summary
                         userDialogueHistorySummaryRepo.deleteByHistoryId(historyId)
                     }
-                    // 删除主记录
+                    // 删除主记录（事件时间线按溯源 ID 级联清理，防孤儿事件残留召回）
+                    userDialogueEventRepository?.deleteBySourceHistoryId(historyId)
                     userDialogueHistoryRepo.deleteById(historyId)
                 }
                 if (db != null) {

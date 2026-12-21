@@ -48,6 +48,7 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
     private val roomDialogueHistoryRepo = RoomDialogueHistoryRepository(db.roomDialogueHistoryDao())
     private val userDialogueHistoryRepo = UserDialogueHistoryRepository(db.userDialogueHistoryDao())
     private val userDialogueHistorySummaryRepo = UserDialogueHistorySummaryRepository(db.userDialogueHistorySummaryDao())
+    private val userDialogueEventRepo = com.ai.stargglechat.data.repository.UserDialogueEventRepository(db.userDialogueEventDao())
     private val chatSummaryInfoRepo = ChatSummaryInfoRepository(db.chatSummaryInfoDao())
     private val ttsTaskRepo = TTSTaskRepository(db.ttsTaskDao())
     private val roleTTSVoiceRepo = RoleTTSVoiceRepository(db.roleTTSVoiceDao())
@@ -63,11 +64,13 @@ class AIListViewModel(application: Application) : AndroidViewModel(application) 
     private val roleCardService = RoleCardService(
         roleCardRepo, userInfoRepo, roleCardSceneRepo,
         userDialogueHistoryRepo, userDialogueHistorySummaryRepo,
-        chatSummaryInfoRepo, roomCardRepo, roomMemberRepo
+        chatSummaryInfoRepo, roomCardRepo, roomMemberRepo,
+        userDialogueEventRepo
     )
     private val roleCardSceneService = RoleCardSceneService(
         roleCardSceneRepo, roleCardRepo, chatSummaryInfoRepo,
-        userDialogueHistoryRepo, userDialogueHistorySummaryRepo
+        userDialogueHistoryRepo, userDialogueHistorySummaryRepo,
+        userDialogueEventRepo
     )
     // 头像服务
     private val avatarService by lazy {

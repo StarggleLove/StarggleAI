@@ -109,9 +109,9 @@ class RoleCardSceneRepository(private val dao: RoleCardSceneDao) {
     }
 
     // ============ 新增：更新场景的 userPerception 字段 ============
+    /** 定向 UPDATE 只改 user_perception 一列，签名不变、调用方零改动 */
     suspend fun updateUserPerception(sceneId: String, userPerception: String) {
-        val existing = dao.getById(sceneId) ?: return
-        dao.update(existing.copy(userPerception = userPerception, updatedAt = System.currentTimeMillis()))
+        dao.updateUserPerception(sceneId, userPerception, System.currentTimeMillis())
     }
 
     // ============ 新增：更新场景的 specialContentSupplement 字段（备将来使用） ============

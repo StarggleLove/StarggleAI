@@ -17,7 +17,9 @@ class RoleCardSceneService(
     private val roleCardRepository: RoleCardRepository,
     private val chatSummaryRepository: ChatSummaryInfoRepository,
     private val dialogueHistoryRepository: UserDialogueHistoryRepository,
-    private val dialogueHistorySummaryRepository: UserDialogueHistorySummaryRepository
+    private val dialogueHistorySummaryRepository: UserDialogueHistorySummaryRepository,
+    // 单聊事件时间线级联清理（可空默认：既有构造点无需同步改动）
+    private val userDialogueEventRepository: com.ai.stargglechat.data.repository.UserDialogueEventRepository? = null
 ) {
 
     companion object {
@@ -130,6 +132,14 @@ class RoleCardSceneService(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLogger.e(TAG, "删除对话总结失败", e)
+        }
+
+        // 3.5 删除该场景的事件时间线（三层记忆 Tier 1 级联清理）
+        try {
+            userDialogueEventRepository?.deleteByRoleUserScene(roleId, userId, sceneId)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "删除事件时间线失败", e)
         }
 
         // 4. 删除场景记录本身

@@ -8,13 +8,10 @@ import com.ai.stargglechat.data.local.entity.RoleCardEntity
 import com.ai.stargglechat.data.local.entity.RoleCardSceneEntity
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 import com.ai.stargglechat.data.local.entity.UserInfoEntity
-import com.ai.stargglechat.data.repository.AiSwitchRepository
 import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
-import com.ai.stargglechat.data.repository.EmotionVectorInfoRepository
 import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.RoleCardSceneRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
-import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
 import com.ai.stargglechat.data.repository.UserInfoRepository
 import com.ai.stargglechat.data.util.DataTool
 import com.ai.stargglechat.data.util.MessageVariants
@@ -51,21 +48,21 @@ class ChatStreamService(
     private val userInfoRepo: UserInfoRepository,
     private val roleCardRepo: RoleCardRepository,
     private val userDialogueHistoryRepo: UserDialogueHistoryRepository,
-    private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository,
     private val chatSummaryInfoRepo: ChatSummaryInfoRepository,
-    private val aiSwitchRepo: AiSwitchRepository,
     private val deepSeekService: DeepSeekService,
     private val callModelStreamService: CallModelStreamService,
     private val llmConfigResolver: LlmConfigResolver,
     private val roleContentSummaryService: RoleContentSummaryService,
     private val roleCardSceneRepo: RoleCardSceneRepository,
     private val embeddingService: EmbeddingService,
-    private val emotionVectorInfoRepo: EmotionVectorInfoRepository,
     private val lorebookService: LorebookService
 ) {
 
     // 雪花 ID 生成器（可根据需要调整数据中心 ID 和机器 ID）
     private val snowflakeIdGenerator = SnowflakeIdGenerator(datacenterId = 0, workerId = 0)
+
+    // 深度记忆 top-k 选择器（阈值/条数/截断常量见 DeepMemoryRecallSelector）
+    private val recallSelector = DeepMemoryRecallSelector()
 
     companion object {
         private const val TAG = "ChatStreamService"
@@ -407,52 +404,6 @@ class ChatStreamService(
             }
         }
 
-        // 深层记忆开关
-        var userDeepSummaryMsg = ""
-//        val deepSwitch = aiSwitchRepo.getValueById("90001", "1")
-//        if (deepSwitch == "0") {
-//            val outDeepMsg = history.dialogueKeywords ?: ""
-//            val keywords = if (outDeepMsg.isBlank()) {
-//                val core = getCoreWords(userMessage)
-//                userDialogueHistoryRepo.update(
-//                    history.copy(dialogueKeywords = core)
-//                )
-//                core
-//            } else {
-//                outDeepMsg
-//            }
-//            if (keywords.isNotBlank()) {
-//                try {
-//                    val keyList = org.json.JSONObject(keywords).optJSONArray("key") ?: org.json.JSONArray()
-//                    val list = mutableListOf<String>()
-//                    for (i in 0 until keyList.length()) list.add(keyList.getString(i))
-//                    val summaries = userDialogueHistorySummaryRepo.getByKeywords(list)
-//                    if (summaries.isNotEmpty()) {
-//                        val param1 = buildString {
-//                            append("历史久远记忆：\n")
-//                            summaries.forEach { append(it.userRefiningDialogue) }
-//                        }
-//                        userDeepSummaryMsg = param1
-//                    }
-//                } catch (e: Exception) {
-//                    AppLogger.w(TAG, "获取深层记忆失败", e)
-//                }
-//            }
-//        }
-
-        // 构建系统内容（使用）
-//        val aiSystem = PromptBuilder.setAiData(
-//            userName = userInfo.userName,
-//            roleName = roleCard.roleName,
-//            customContent = roleCard.customContent,
-//            roleAge = roleCard.roleAge,
-//            // ========== 使用场景卡的 specialContentSupplement ==========
-//            specialContentSupplement = effectiveSpecialContentSupplement,
-//            systemSettings = userInfo.systemSettings,
-//            userBasicInfo = userInfo.userBasicInfo,
-//            modelNames = listOf(modelList[0].aiModelName)
-//        )
-
         // 角色记忆
         val roleMemoryParts = mutableListOf<String>()
         if (!effectiveUserPerception.isNullOrBlank()) {
@@ -465,7 +416,10 @@ class ChatStreamService(
             userMessage = userMessage,
             userId = userId,
             roleId = roleId,
-            sceneId = sceneId
+            sceneId = sceneId,
+            // 排除最近窗口 + 当前行：重回路径下被丢弃的旧回复行会掉出窗口
+            //（systemDialogue 被清空），但其向量仍在库里，不排除会召回自我回声
+            excludeHistoryIds = recentDialogues.map { it.historyId }.toSet() + historyId
         )
         if (!memoryChunk.isNullOrBlank()) {
             roleMem += "\n\n【往事回忆】\n$memoryChunk"
@@ -532,30 +486,14 @@ class ChatStreamService(
         )
 
         // 组合系统定义
-        var finalSystem = "$aiSystem\n"
-        if (userDeepSummaryMsg.isNotEmpty()) {
-            finalSystem += "\n$userDeepSummaryMsg"
-        }
+        val finalSystem = "$aiSystem\n"
 
         // 用户消息处理
         var processedUserMsg = "${userInfo.userName}：$userMessage"
         processedUserMsg = DataTool.dealUserMessage(processedUserMsg,sceneCard.roleReplyLength)
 
-        // ------------ 情绪增强拼接 ------------
-//        processedUserMsg +="\n\n预判${roleCard.roleName}的情绪表现或合理的情绪变化、说话语气、动作表现或合理的动作变化、合理的场景物体变化\n"
-//        val emotionEnhance = enhanceUserMessageWithEmotion(
-//            userId = userId,
-//            roleId = roleId,
-//            sceneId = sceneId,
-//            userMessage = userMessage,
-//            roleCard = roleCard
-//        )
-//        if (!emotionEnhance.isNullOrBlank()) {
-//            processedUserMsg += "\n\n${emotionEnhance}"
-//        }
-    // ------------------------------------
-
-        // 单人聊天固定 ChatModel=1：JSON 输出 + 非流式整包解析，保证 main_content/summary_content 完整
+        // 单人聊天固定 ChatModel=1：JSON 输出 + SSE 流式，main_content 增量提取播报、
+        // summary_content 流结束后整包解析落库
         val chatModel = "1"
 
         // 在 buildSendMap() 末尾 return 之前加入
@@ -615,43 +553,42 @@ class ChatStreamService(
         outmsg = outmsg.replace("要不要", "").replace("突然", "").replace("无意识地", "")
 
         // 更新历史记录（重回路径：新回复作为新候选追加，旧候选保留可切回）
-        val replyEntity = if (isRegenerate) MessageVariants.appendedWith(history, outmsg) else history
-        userDialogueHistoryRepo.update(
-            replyEntity.copy(
-                systemDialogue = outmsg,
-                isSuccess = "1",
-                dialogueTime = System.currentTimeMillis()
-            )
+        // 写前重读 + 定向 UPDATE 五列：并发后台任务写的 is_refined_summary/refining_dialogue/
+        // embedding_vector 等列不会被发送前的快照覆盖
+        val freshHistory = userDialogueHistoryRepo.getById(history.historyId) ?: history
+        val variantState = if (isRegenerate) {
+            val appended = MessageVariants.appendedWith(freshHistory, outmsg)
+            appended.systemDialogueVariants to appended.systemDialogueVariantIndex
+        } else {
+            freshHistory.systemDialogueVariants to freshHistory.systemDialogueVariantIndex
+        }
+        userDialogueHistoryRepo.updateReplyState(
+            historyId = history.historyId,
+            systemDialogue = outmsg,
+            isSuccess = "1",
+            dialogueTime = System.currentTimeMillis(),
+            systemDialogueVariants = variantState.first,
+            systemDialogueVariantIndex = variantState.second
         )
 
         // 总结逻辑（场景卡缺失时跳过总结，但不影响回复落库）
         if (roleCardScene != null && !oldUserContent.isNullOrEmpty() && outmsg.isNotEmpty() &&
             (isDeal == "1" || isDeal == "2")
         ) {
-            val deepSwitch = aiSwitchRepo.getValueById("90001", "1")
             val paramMap = mutableMapOf<String, Any?>(
-                "scene_id" to sceneId,
-                "90001" to deepSwitch
+                "scene_id" to sceneId
             )
 
-            // ========== 修改点：传递 sceneId，以便总结服务更新场景卡 ==========
-            val sysContent = if (isDeal == "1") {
-                "你是一个文本分析器，使用${roleCard.roleName}的第一人称进行内容陈述总结，保留要点和细节作为角色记忆。"
-            } else {
-                "你是一个文本分析器，使用${roleCard.roleName}的第一人称对内容陈述总结进行更新，保留要点和细节作为角色记忆。"
-            }
-            val effectiveUserPerception = roleCardScene.userPerception ?: roleCard.userPerception
-            val userContent = buildSummaryPrompt(roleCardScene, oldUserContent, isDeal, effectiveUserPerception)
-            // 启动总结任务，现在会使用场景卡的信息进行更新
+            // 三层记忆总结（与房间模式同口径）：三层 prompt 由总结服务组装（需查事件时间线与场景卡），
+            // 这里只传未精炼对话原文
+            val sysContent = "你是一个专业的对话记忆精炼助手。请严格按照用户提供的格式要求输出，不要添加额外评论。"
             roleContentSummaryService.startTask(
                 roleCard = roleCard,
                 hislist = listOf(history),
                 sysContent = sysContent,
-                userPerContent = userContent,
-                userPerContentOri = oldUserContent,
+                userPerContent = oldUserContent,
                 mode = "1",
-                paramMap = paramMap,
-                // 不需要额外传 sceneId，已经在 paramMap 中
+                paramMap = paramMap
             )
         }
         // ========== 新增：异步保存语义向量 ==========
@@ -663,17 +600,6 @@ class ChatStreamService(
             } catch (e: Exception) {
                 AppLogger.e(TAG, "保存语义向量失败: historyId=${history.historyId}", e)
             }
-        }
-    }
-
-    // ========== 修改点：buildSummaryPrompt 仍然使用 roleCardScene.dialogueScene，但总结服务内部会处理场景卡更新 ==========
-    private fun buildSummaryPrompt(roleCardScene: RoleCardSceneEntity, oldContent: String, isDeal: String?,
-                                   effectiveUserPerception: String?): String {
-        // 注意：这里暂时保留使用 roleCard.dialogueScene，因为总结时可能不需要区分场景初始描述，但如果需要可以进一步改造
-        return if (isDeal == "1") {
-            "历史对话记录如下：\n$oldContent\n原始场景描述如下：${roleCardScene.dialogueScene}\n"
-        } else {
-            "历史对话记录如下：【\n$oldContent】\n旧总结信息如下：【\n$effectiveUserPerception \n】\n"
         }
     }
 
@@ -778,7 +704,8 @@ class ChatStreamService(
 
         // ---- 存储 ----
         val vectorStr = VectorCodec.encode(vector)
-        userDialogueHistoryRepo.update(record.copy(embeddingVector = vectorStr))
+        // 定向 UPDATE：与总结任务的 isRefinedSummary/refiningDialogue 写回互不覆盖
+        userDialogueHistoryRepo.updateEmbeddingVector(historyId, vectorStr)
         AppLogger.d(TAG, "语义向量已存储: historyId=$historyId, 维度=${vector.size}")
     }
 
@@ -787,16 +714,17 @@ class ChatStreamService(
      *  1. 用户消息长度 ≤ 4 字则跳过
      *  2. 场景的 userPerception 不为空才启用
      *  3. 使用 embedQuery 将用户消息转为向量
-     *  4. 暴力检索同一 scene 下所有已存储向量的历史对话
-     *  5. 找到最高余弦相似度，若 > 0.65 则返回该对话文本作为“往事回忆”
+     *  4. 投影查询最近 QUERY_LIMIT 条带向量的历史记录，暴力余弦取 top-k
+     *  5. 最近对话窗口内的记录被排除（已随 HisChat 注入，避免重复占 token）
      *
-     * @return 匹配的对话文本，未匹配返回 null
+     * @return 渲染好的多条回忆文本（相似度降序带序号），未命中返回 null
      */
     private suspend fun recallDeepMemory(
         userMessage: String,
         userId: String,
         roleId: String,
-        sceneId: String
+        sceneId: String,
+        excludeHistoryIds: Set<String>
     ): String? {
         if (userMessage.length <= 4) return null
 
@@ -815,204 +743,32 @@ class ChatStreamService(
             return null
         }
 
-        // 2. 加载所有带向量的历史记录
-        val records = userDialogueHistoryRepo.getAllWithEmbeddingVector(roleId, userId, sceneId)
-        if (records.isEmpty()) return null
-
-        // 3. 暴力匹配
-        var bestSimilarity = -1f
-        var bestRecord: UserDialogueHistoryEntity? = null
-
-        for (record in records) {
-            val vectorStr = record.embeddingVector ?: continue
-            val vector = VectorCodec.decode(vectorStr) ?: continue
-            if (vector.size != EmbeddingService.EMBEDDING_DIM) continue  // 维度校验
-
-            val similarity = embeddingService.cosineSimilarity(queryVector, vector)
-            if (similarity > bestSimilarity) {
-                bestSimilarity = similarity
-                bestRecord = record
-            }
-        }
-
-        if (bestRecord != null && bestSimilarity > 0.65f) {
-            // 组装回忆文本
-            val userPart = bestRecord.userDialogue?.let { "用户：$it" } ?: ""
-            val sysPart = bestRecord.systemDialogue?.let { "角色：$it" } ?: ""
-            return "$userPart $sysPart".trim()
-        }
-
-        return null
-    }
-
-    /**
-     * 根据最近对话预判角色情绪，匹配情绪向量库，生成增强文本片段
-     * @return 待拼接到用户消息末尾的文本，若无需增强则返回 null
-     */
-    private suspend fun enhanceUserMessageWithEmotion(
-        userId: String,
-        roleId: String,
-        sceneId: String,
-        userMessage: String,
-        roleCard: RoleCardEntity
-    ): String? {
-        // 1. 获取开关（可选：从 ai_switch 表读取，例如 key = "emotion_enhance"）
-        val enable = true // 实际可读取配置
-        if (!enable) return null
-
-        // 2. 获取最近成功的对话（按时间倒序，取前3轮）
-        val recent = userDialogueHistoryRepo.getRecentDialogues(
-            roleId = roleId,
-            userId = userId,
-            sceneId = sceneId,
-            limit = 10,  // 多取一些，后面会裁剪
-            isSuccess = "1"
+        // 2. 投影查询最近的带向量记录（含对话文本，命中后可直接渲染）
+        val refs = userDialogueHistoryRepo.getEmbeddingRefs(
+            roleId, userId, sceneId, DeepMemoryRecallSelector.QUERY_LIMIT
         )
-        if (recent.isEmpty()) return null
+        if (refs.isEmpty()) return null
 
-        // 3. 构造对话历史文本（格式：AI：xxx\n用户：xxx）
-        val historyBuilder = StringBuilder()
-        val items = mutableListOf<Pair<String, String>>() // (user, assistant)
-        for (history in recent) {
-            val user = history.userDialogue.orEmpty()
-            val assistant = history.systemDialogue.orEmpty()
-            if (user.isNotBlank() && assistant.isNotBlank()) {
-                items.add(user to assistant)
+        // 3. top-k 选择（维度校验、窗口排除、阈值过滤均在选择器内）
+        val candidates = refs.mapNotNull { ref ->
+            VectorCodec.decode(ref.embeddingVector)?.let { vector ->
+                RecallCandidate(
+                    historyId = ref.historyId,
+                    vector = vector,
+                    userText = ref.userDialogue,
+                    systemText = ref.systemDialogue
+                )
             }
         }
-        // 保留最新三轮（items 已按时间正序？getRecentDialogues 返回顺序取决于实现，一般按时间倒序，所以取最后3个）
-        val lastThree = items.takeLast(3)
-        for ((user, assistant) in lastThree) {
-            historyBuilder.append("AI：${assistant}\n用户：${user}\n")
-        }
-        var historyText = historyBuilder.toString().trim()
-        val finalUserMsg = userMessage
-
-        // 4. 动态裁剪历史文本至不超过1000字符（保留完整对话轮次）
-        fun trimHistory(history: String, maxLen: Int): String {
-            if (history.length <= maxLen) return history
-            // 按 "\n用户：" 分隔，保留最新完整轮次
-            val parts = history.split("\n用户：")
-            if (parts.size <= 1) return history.take(maxLen)
-            var trimmed = ""
-            for (i in parts.indices.reversed()) {
-                val part = parts[i]
-                val candidate = if (i == 0) part else "用户：$part"
-                if ((trimmed.length + candidate.length + 2) <= maxLen) {
-                    trimmed = if (trimmed.isEmpty()) candidate else "$candidate\n$trimmed"
-                } else {
-                    // 如果只剩最后一条 AI 消息且超长，截断 AI 消息到 500 字
-                    if (trimmed.isEmpty() && candidate.startsWith("AI：")) {
-                        trimmed = candidate.take(500)
-                    }
-                    break
-                }
-            }
-            return trimmed.trim()
-        }
-        historyText = trimHistory(historyText, 1000)
-
-        // 5. 调用 DeepSeek 预判情绪
-        val systemPrompt = "你是一个交互设定分析系统，注意不是角色扮演要求。" +
-                "你需要分析角色设定，历史对话记录，并结合用户最新消息，" +
-                "预判并输出AI角色的内心戏、情绪表现或合理的情绪变化、说话语气、动作表现或合理的动作变化。"
-        val userPrompt = """
-        对话历史如下：
-        $historyText
-        
-        用户最新消息：$finalUserMsg
-        
-        严格预判并输出${roleCard.roleName}下一次回复时最可能的内心戏、情绪表现或合理的情绪变化、说话语气、动作表现或合理的动作变化。
-        """.trimIndent()
-
-        val endpoint = llmConfigResolver.resolveText(userId)
-        val response = deepSeekService.getModelResponse(
-            systemContent = systemPrompt,
-            userContent = userPrompt,
-            length = 100,
-            endpoint = endpoint,
-            hisChat = emptyList(),
-            chatModel = "0",
-            roleName = "",
-            userName = "",
-            compulsorySettings = ""
+        val memories = recallSelector.select(
+            queryVector = queryVector,
+            candidates = candidates,
+            excludedHistoryIds = excludeHistoryIds,
+            dim = EmbeddingService.EMBEDDING_DIM,
+            cosine = embeddingService::cosineSimilarity
         )
-        val roleEmotional = response.content?.takeIf { it.isNotBlank() } ?: run {
-            AppLogger.w(TAG, "情绪预判返回为空")
-            return null
-        }
-        AppLogger.d(TAG, "预判情绪：$roleEmotional")
+        if (memories.isEmpty()) return null
 
-        // 6. 向量化预判情绪
-//        val roleVector = try {
-//            embeddingService.embedDocument(roleEmotional)
-//        } catch (e: Exception) {
-//            AppLogger.e(TAG, "情绪向量化失败", e)
-//            return null
-//        }
-//
-//        // 7. 获取全量情绪向量库
-//        val allEmotions = emotionVectorInfoRepo.getAll()
-//        if (allEmotions.isEmpty()) return null
-//
-//        // 8. 按 emotionType 分组，每组选余弦相似度最高的一条
-//        val groupByType = allEmotions.groupBy { it.emotionType }
-//        val bestPerType = mutableListOf<Pair<EmotionVectorInfoEntity, Float>>()
-//        for ((_, list) in groupByType) {
-//            var bestItem: EmotionVectorInfoEntity? = null
-//            var bestSim = -1f
-//            for (item in list) {
-//                val vec = try {
-//                    item.emotionVector.split(",").map { it.toFloat() }.toFloatArray()
-//                } catch (e: Exception) {
-//                    continue
-//                }
-//                if (vec.size != EmbeddingService.EMBEDDING_DIM) continue
-//                val sim = embeddingService.cosineSimilarity(roleVector, vec)
-//                if (sim > bestSim) {
-//                    bestSim = sim
-//                    bestItem = item
-//                }
-//            }
-//            bestItem?.let { bestPerType.add(it to bestSim) }
-//        }
-//
-//        // 9. 对 15 条候选按余弦值降序取前三
-//        val top3 = bestPerType.sortedByDescending { it.second }.take(3)
-//        if (top3.isEmpty()) return null
-//        // 新增：阈值检查（0.85）
-//        val THRESHOLD = 0.85f
-//        if (top3.any { it.second < THRESHOLD }) {
-//            val lowSims = top3.filter { it.second < THRESHOLD }
-//            val details = top3.joinToString { (item, sim) ->
-//                String.format("%.4f(%s: %s)", sim, item.emotionName, item.emotionSetting)
-//            }
-//            AppLogger.w(TAG, "情绪增强：存在 ${lowSims.size} 个余弦低于阈值 $THRESHOLD，详情: $details，直接使用预判情绪原文")
-//            return roleEmotional
-//        }
-//
-//        // 10. 根据选中的情绪数据拼接增强文本
-//        val enhanceText = when (top3.size) {
-//            1 -> {
-//                val (item, sim) = top3[0]
-//                "${roleCard.roleName}需要以${item.emotionName}为情绪基调，表现为${item.emotionSetting}"
-//            }
-//            2 -> {
-//                val (item1, sim1) = top3[0]
-//                val (item2, sim2) = top3[1]
-//                val (base, other) = if (sim1 >= sim2) item1 to item2 else item2 to item1
-//                "${roleCard.roleName}需要以${base.emotionName}为情绪基调，表现为${base.emotionSetting}，同时${other.emotionSetting}"
-//            }
-//            else -> {
-//                val (itemMid, _) = top3[0]  // 第1条作为基调
-//                val (itemFirst, _) = top3[1]
-//                val (itemThird, _) = top3[2]
-//                "${roleCard.roleName}需要以${itemMid.emotionName}为情绪基调，表现为${itemMid.emotionSetting}，同时${itemFirst.emotionSetting}+${itemThird.emotionSetting}"
-//            }
-//        }
-//
-//        AppLogger.d(TAG, "情绪增强文本：$enhanceText")
-//        return enhanceText
-        return roleEmotional
+        return DeepMemoryRecallSelector.renderMemories(memories)
     }
 }

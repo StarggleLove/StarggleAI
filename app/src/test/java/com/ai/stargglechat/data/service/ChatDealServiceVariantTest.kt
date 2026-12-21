@@ -31,21 +31,24 @@ class ChatDealServiceVariantTest {
     private val userInfoRepo = mockk<UserInfoRepository>(relaxed = true)
     private val chatSummaryInfoRepo = mockk<ChatSummaryInfoRepository>(relaxed = true)
     private val historySummaryRepo = mockk<UserDialogueHistorySummaryRepository>(relaxed = true)
+    private val dialogueEventRepo = mockk<com.ai.stargglechat.data.repository.UserDialogueEventRepository>(relaxed = true)
 
     private val service = ChatDealService(
-        historyRepo, roleCardRepo, roleCardSceneRepo, userInfoRepo, chatSummaryInfoRepo, historySummaryRepo
+        historyRepo, roleCardRepo, roleCardSceneRepo, userInfoRepo, chatSummaryInfoRepo, historySummaryRepo,
+        userDialogueEventRepository = dialogueEventRepo
     )
 
     private fun entity(
         variants: String? = null,
         index: Int? = null,
-        systemDialogue: String? = "乙"
+        systemDialogue: String? = "乙",
+        userDialogue: String = "你好"
     ) = UserDialogueHistoryEntity(
         historyId = "h1",
         roleId = "r1",
         userId = "u1",
         sceneId = "s1",
-        userDialogue = "你好",
+        userDialogue = userDialogue,
         systemDialogue = systemDialogue,
         systemDialogueVariants = variants,
         systemDialogueVariantIndex = index
@@ -152,5 +155,24 @@ class ChatDealServiceVariantTest {
         assertEquals("", captured.captured.systemDialogue)
         assertNull(captured.captured.systemDialogueVariants)
         assertNull(captured.captured.systemDialogueVariantIndex)
+    }
+
+    @Test
+    fun `recall full delete removes events by source history id`() = runTest {
+        // 整条删除必须级联清理事件时间线，防孤儿事件残留被总结召回
+        coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "") // userDialogue 已空 → 直接整条删除分支
+        coEvery {
+            historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
+        } returns emptyList()
+        coEvery { historyRepo.deleteById("h1") } returns true
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("delete", result.getOrNull()?.get("action"))
+        coVerify(exactly = 1) { dialogueEventRepo.deleteBySourceHistoryId("h1") }
+        coVerify(exactly = 1) { historyRepo.deleteById("h1") }
     }
 }

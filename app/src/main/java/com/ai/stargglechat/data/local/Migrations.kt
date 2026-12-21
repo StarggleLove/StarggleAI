@@ -776,3 +776,37 @@ val MIGRATION_6_7_APP_META = object : Migration(6, 7) {
         )
     }
 }
+
+/**
+ * 数据库迁移 v7 → v8
+ * 新建 user_dialogue_events 表（单人 1v1 聊天 Tier1 事件时间线，只追加 + FIFO 20 条，
+ * 语义复刻 room_dialogue_events；按 role_id+user_id 索引，source_history_id 溯源
+ * user_dialogue_history 的 TEXT 雪花 ID）。供 RoleContentSummaryService 总结时提取
+ * 关键事件并注入下一轮总结 prompt，使滚动角色认知可从事实时间线重建。
+ *
+ * 同既有约定：全部列按实体声明定 NOT NULL/可空、无 DEFAULT 子句（实体未用
+ * @ColumnInfo(defaultValue)，带 DEFAULT 会导致 Room TableInfo 校验失败 →
+ * fallbackToDestructiveMigration 整库清库）；CREATE 不触碰既有行，旧备份恢复缺表自动跳过。
+ * 命名注意：本文件前部存在【未注册】的历史 MIGRATION_7_8（另一版本线，room_map_role_info），
+ * 与本迁移无关，新迁移以 _USER_EVENTS 后缀区分并另行注册。
+ */
+val MIGRATION_7_8_USER_EVENTS = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS user_dialogue_events (
+                event_id TEXT NOT NULL,
+                role_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                scene_id TEXT,
+                event_text TEXT NOT NULL,
+                source_history_id TEXT,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY(event_id)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_user_dialogue_events_role_id_user_id ON user_dialogue_events(role_id, user_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_user_dialogue_events_scene_id ON user_dialogue_events(scene_id)")
+    }
+}
