@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.stargglechat.R
 import com.ai.stargglechat.config.AppLocale
-import com.ai.stargglechat.ui.common.OfflineBanner
 import kotlinx.coroutines.launch
 
 /**
@@ -397,8 +396,6 @@ fun AIItemScreen(
             }
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
-                // 离线提示悬浮在内容顶部：不改变现有布局，仅在断网时出现
-                OfflineBanner(modifier = Modifier.align(Alignment.TopCenter))
                 when (currentTab) {
                     "role" -> if (exploreSubTab == "adventure") {
                         Box(modifier = Modifier.fillMaxSize()) {

@@ -28,7 +28,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.zIndex
-import com.ai.stargglechat.ui.common.OfflineBanner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -390,13 +389,6 @@ fun ChatScreen(
     ) {
         // 星空光点背景
         StarryBackground(modifier = Modifier.fillMaxSize())
-
-        OfflineBanner(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .zIndex(10f)
-        )
 
         // 背景图层：如果有背景图 URL 则显示，否则保持透明（Scaffold 默认背景色）
         if (!backgroundImageUrl.isNullOrBlank()) {

@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
-import com.ai.stargglechat.ui.common.OfflineBanner
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -418,13 +417,6 @@ fun AIRoomScreen(
     ) {
         // 星空光点背景
         StarryBackground(modifier = Modifier.fillMaxSize())
-
-        OfflineBanner(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .zIndex(10f)
-        )
 
         // 背景图层
         if (!backgroundImageUrl.isNullOrBlank()) {
