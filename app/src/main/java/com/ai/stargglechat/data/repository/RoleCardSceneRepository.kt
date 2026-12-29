@@ -114,6 +114,11 @@ class RoleCardSceneRepository(private val dao: RoleCardSceneDao) {
         dao.updateUserPerception(sceneId, userPerception, System.currentTimeMillis())
     }
 
+    /** 定向清空场景的 user_perception（撤回回滚到首次总结前状态） */
+    suspend fun clearUserPerception(sceneId: String) {
+        dao.clearUserPerception(sceneId, System.currentTimeMillis())
+    }
+
     // ============ 新增：更新场景的 specialContentSupplement 字段（备将来使用） ============
     suspend fun updateSpecialContentSupplement(sceneId: String, content: String) {
         val existing = dao.getById(sceneId) ?: return

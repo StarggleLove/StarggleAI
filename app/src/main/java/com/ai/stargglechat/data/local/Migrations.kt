@@ -810,3 +810,43 @@ val MIGRATION_7_8_USER_EVENTS = object : Migration(7, 8) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_user_dialogue_events_scene_id ON user_dialogue_events(scene_id)")
     }
 }
+
+/**
+ * 数据库迁移 v8 → v9（单聊记忆一致性改造）
+ * - 新建 memory_change_log（append-only 变更日志：perception/事件旧值 + 批次锚点），
+ *   对应 Agent Memory v2 的日志副表，支撑撤回时旧值回滚。
+ * - chat_summary_info 加 source_hash（异步总结版本戳，晚到结果校验用，可空无 DEFAULT）。
+ * - user_dialogue_events 加 status（ACTIVE/SUPERSEDED，实体声明了 defaultValue="'ACTIVE'"，
+ *   故 SQL 带 DEFAULT 'ACTIVE'）与 variant_index（可空无 DEFAULT，事件归属的变体下标）。
+ *
+ * 约定同前：列与实体声明逐字对应（可空性、DEFAULT），索引名与 Room 自动生成名一致，
+ * 不触碰既有行数据，CREATE 不触碰既有行，旧备份恢复缺表自动跳过。
+ */
+val MIGRATION_8_9_MEMORY_CONSISTENCY = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS memory_change_log (
+                log_id TEXT NOT NULL,
+                role_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                scene_id TEXT,
+                table_name TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                op TEXT NOT NULL,
+                old_value TEXT,
+                new_value TEXT,
+                source_history_id TEXT,
+                batch_id TEXT,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY(log_id)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_memory_change_log_role_id_user_id_scene_id ON memory_change_log(role_id, user_id, scene_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_memory_change_log_source_history_id ON memory_change_log(source_history_id)")
+        db.execSQL("ALTER TABLE chat_summary_info ADD COLUMN source_hash TEXT")
+        db.execSQL("ALTER TABLE user_dialogue_events ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE'")
+        db.execSQL("ALTER TABLE user_dialogue_events ADD COLUMN variant_index INTEGER")
+    }
+}

@@ -33,4 +33,12 @@ interface RoleCardSceneDao {
         WHERE scene_id = :sceneId
     """)
     suspend fun updateUserPerception(sceneId: String, userPerception: String, updatedAt: Long): Int
+
+    /** 定向清空滚动角色认知（回滚到「首次总结前」状态时恢复为 NULL，而非空串遮蔽角色卡回退） */
+    @Query("""
+        UPDATE role_card_scene
+        SET user_perception = NULL, updated_at = :updatedAt
+        WHERE scene_id = :sceneId
+    """)
+    suspend fun clearUserPerception(sceneId: String, updatedAt: Long): Int
 }

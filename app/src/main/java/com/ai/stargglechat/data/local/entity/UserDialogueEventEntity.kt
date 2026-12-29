@@ -44,6 +44,19 @@ data class UserDialogueEventEntity(
     @ColumnInfo(name = "source_history_id")
     val sourceHistoryId: String?,
 
+    /** 有效性：ACTIVE 参与总结/召回；SUPERSEDED 为被撤回或非活跃变体淘汰的墓碑 */
+    @ColumnInfo(name = "status", defaultValue = "'ACTIVE'")
+    val status: String = STATUS_ACTIVE,
+
+    /** 产生该事件时来源消息的活跃变体下标；null = 无变体或存量数据（始终视为 ACTIVE） */
+    @ColumnInfo(name = "variant_index")
+    val variantIndex: Int? = null,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    companion object {
+        const val STATUS_ACTIVE = "ACTIVE"
+        const val STATUS_SUPERSEDED = "SUPERSEDED"
+    }
+}

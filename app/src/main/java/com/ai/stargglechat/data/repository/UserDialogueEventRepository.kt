@@ -57,9 +57,21 @@ class UserDialogueEventRepository(private val dao: UserDialogueEventDao) {
     suspend fun deleteByRoleUserScene(roleId: String, userId: String, sceneId: String): Boolean =
         dao.deleteByRoleUserScene(roleId, userId, sceneId) > 0
 
-    /** 按溯源对话记录删除事件（撤回整条消息时级联清理） */
+    /** 按溯源对话记录物理删除事件（存量清理/测试用；撤回改走软失效） */
     suspend fun deleteBySourceHistoryId(historyId: String): Boolean =
         dao.deleteBySourceHistoryId(historyId) > 0
+
+    /** 取来源对话的全部事件（含 SUPERSEDED 墓碑，撤回软失效前读取） */
+    suspend fun getBySourceHistoryId(historyId: String): List<UserDialogueEventEntity> =
+        dao.getBySourceHistoryId(historyId)
+
+    /** 撤回软失效：来源事件由 ACTIVE 置 SUPERSEDED（保留墓碑） */
+    suspend fun supersedeBySourceHistoryId(historyId: String): Boolean =
+        dao.supersedeBySourceHistoryId(historyId) > 0
+
+    /** 变体切换同步事件归属：仅新活跃变体（或存量无归属）的事件保持/恢复 ACTIVE */
+    suspend fun syncActiveVariant(historyId: String, newIndex: Int): Boolean =
+        dao.syncActiveVariant(historyId, newIndex) > 0
 
     /** 生成雪花 ID */
     fun nextId(): String = snowflakeIdGenerator.nextIdString()

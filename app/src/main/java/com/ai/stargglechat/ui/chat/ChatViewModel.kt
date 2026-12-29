@@ -59,6 +59,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val userDialogueHistoryRepo = UserDialogueHistoryRepository(db.userDialogueHistoryDao())
     private val userDialogueHistorySummaryRepo = UserDialogueHistorySummaryRepository(db.userDialogueHistorySummaryDao())
     private val userDialogueEventRepo = UserDialogueEventRepository(db.userDialogueEventDao())
+    private val memoryChangeLogRepo = com.ai.stargglechat.data.repository.MemoryChangeLogRepository(db.memoryChangeLogDao())
     private val chatSummaryInfoRepo = ChatSummaryInfoRepository(db.chatSummaryInfoDao())
     private val userPossibleDialogueRepo = UserPossibleDialogueRepository(db.userPossibleDialogueDao())
     private val roomCardRepo = RoomCardRepository(db.roomCardDao())
@@ -80,7 +81,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         chatSummaryInfoRepo, userDialogueHistoryRepo,
         roleCardRepo,
         deepSeekService, roleCardSceneRepo, llmConfigResolver,
-        userDialogueEventRepo
+        userDialogueEventRepo,
+        memoryChangeLogRepo,
+        db
     )
 
     // ── 业务 Service 层 ──
@@ -94,6 +97,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val chatDealService = ChatDealService(
         userDialogueHistoryRepo, roleCardRepo, roleCardSceneRepo,
         userInfoRepo, chatSummaryInfoRepo, userDialogueHistorySummaryRepo,
+        memoryChangeLogRepository = memoryChangeLogRepo,
         userDialogueEventRepository = userDialogueEventRepo,
         db = db
     )
@@ -104,7 +108,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         userInfoRepo, roleCardRepo, userDialogueHistoryRepo,
         chatSummaryInfoRepo,
         deepSeekService, callModelStreamService, llmConfigResolver, roleContentSummaryService,
-        roleCardSceneRepo, embeddingService, lorebookService
+        roleCardSceneRepo, embeddingService, lorebookService,
+        userDialogueEventRepository = userDialogueEventRepo
     )
     private val characterCardService = CharacterCardService(getApplication(), roleCardRepo,
         roleCardSceneRepo, lorebookService)

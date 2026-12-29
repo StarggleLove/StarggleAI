@@ -96,6 +96,33 @@ class UserDialogueEventRepositoryTest {
     }
 
     @Test
+    fun `supersedeBySourceHistoryId delegates and maps row count to boolean`() = runTest {
+        coEvery { dao.supersedeBySourceHistoryId("h1") } returns 2
+
+        assertTrue(repository.supersedeBySourceHistoryId("h1"))
+        coVerify { dao.supersedeBySourceHistoryId("h1") }
+    }
+
+    @Test
+    fun `syncActiveVariant delegates with new index`() = runTest {
+        coEvery { dao.syncActiveVariant("h1", 1) } returns 3
+
+        assertTrue(repository.syncActiveVariant("h1", 1))
+        coVerify { dao.syncActiveVariant("h1", 1) }
+    }
+
+    @Test
+    fun `getBySourceHistoryId returns all rows including tombstones`() = runTest {
+        val rows = listOf(
+            event("登上山顶"),
+            event("旧事件").copy(status = UserDialogueEventEntity.STATUS_SUPERSEDED)
+        )
+        coEvery { dao.getBySourceHistoryId("h1") } returns rows
+
+        assertEquals(rows, repository.getBySourceHistoryId("h1"))
+    }
+
+    @Test
     fun `nextId generates non blank id`() {
         assertTrue(repository.nextId().isNotBlank())
     }

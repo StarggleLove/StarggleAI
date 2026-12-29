@@ -4,10 +4,14 @@ package com.ai.stargglechat.data.service
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 import com.ai.stargglechat.config.AppLogger
+import com.ai.stargglechat.data.local.entity.MemoryChangeLogEntity
+import com.ai.stargglechat.data.local.entity.UserDialogueEventEntity
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
+import com.ai.stargglechat.data.repository.MemoryChangeLogRepository
 import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.RoleCardSceneRepository
+import com.ai.stargglechat.data.repository.UserDialogueEventRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
 import com.ai.stargglechat.data.repository.UserInfoRepository
@@ -18,7 +22,9 @@ import com.ai.stargglechat.data.util.MessageVariants
  * chatScree个人聊天数据处理服务（对应原 ai_data_controller.py 逻辑）
  * 负责消息编辑、撤回等操作。
  *
- * @param db 可选注入 RoomDatabase：注入后跨表删除（撤回清引用 + 删主记录）在事务内执行，
+ * @param memoryChangeLogRepository 记忆变更日志（append-only）：撤回时按旧值回滚场景认知、
+ *           并为软失效事件补 DEL 审计记录
+ * @param db 可选注入 RoomDatabase：注入后跨表写（撤回/切换变体）在事务内执行，
  *           中途失败整体回滚；为 null 时维持逐条写的历史行为
  */
 class ChatDealService(
@@ -28,8 +34,9 @@ class ChatDealService(
     private val userInfoRepo: UserInfoRepository,
     private val chatSummaryInfoRepo: ChatSummaryInfoRepository,
     private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository,
+    private val memoryChangeLogRepository: MemoryChangeLogRepository,
     // 单聊事件时间线级联清理（可空默认：既有构造点/测试无需同步改动）
-    private val userDialogueEventRepository: com.ai.stargglechat.data.repository.UserDialogueEventRepository? = null,
+    private val userDialogueEventRepository: UserDialogueEventRepository? = null,
     private val db: RoomDatabase? = null
 ) {
 
@@ -138,6 +145,7 @@ class ChatDealService(
 
     /**
      * 切换消息的活跃候选变体（左右滑/箭头切换 AI 回复候选）。
+     * 同时同步事件记忆归属：非活跃变体产生的事件置 SUPERSEDED、切回的变体事件恢复 ACTIVE。
      * @param newIndex 目标变体下标（0 起），越界按失败处理
      */
     suspend fun switchVariant(
@@ -164,7 +172,16 @@ class ChatDealService(
 
             val updated = MessageVariants.switchedTo(history, newIndex)
                 ?: return Result.failure(IndexOutOfBoundsException("变体下标越界: $newIndex"))
-            userDialogueHistoryRepo.update(updated)
+
+            val apply: suspend () -> Unit = {
+                userDialogueHistoryRepo.update(updated)
+                userDialogueEventRepository?.syncActiveVariant(historyId, newIndex)
+            }
+            if (db != null) {
+                db.withTransaction { apply() }
+            } else {
+                apply()
+            }
 
             Result.success(
                 mapOf(
@@ -177,6 +194,63 @@ class ChatDealService(
             AppLogger.e(TAG, "切换变体时发生异常", e)
             Result.failure(e)
         }
+    }
+
+    /**
+     * 撤回事件软失效：该来源的 ACTIVE 事件置 SUPERSEDED，并逐条补 DEL 变更日志（保留墓碑）。
+     * 部分撤回与整条删除都要调用（内容已变，旧事件不应再注入后续总结）。
+     */
+    private suspend fun supersedeEventsForHistory(historyId: String) {
+        val eventRepo = userDialogueEventRepository ?: return
+        try {
+            val activeEvents = eventRepo.getBySourceHistoryId(historyId)
+                .filter { it.status == UserDialogueEventEntity.STATUS_ACTIVE }
+            if (activeEvents.isEmpty()) return
+            memoryChangeLogRepository.appendEventChanges(
+                events = activeEvents,
+                op = MemoryChangeLogEntity.OP_DEL,
+                batchId = null,
+                sourceHistoryId = historyId
+            )
+            eventRepo.supersedeBySourceHistoryId(historyId)
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "事件软失效失败, historyId=$historyId", e)
+            throw e
+        }
+    }
+
+    /**
+     * 按变更日志回滚场景认知到截止时间前的最近版本。
+     * 无日志记录（存量数据，日志功能上线前）时保持现状不清空——宁可不回滚也不丢记忆。
+     */
+    private suspend fun rollbackScenePerception(
+        roleId: String,
+        userId: String,
+        sceneId: String,
+        cutoff: Long,
+        historyId: String
+    ) {
+        val log = memoryChangeLogRepository.getLatestPerceptionStateBefore(roleId, userId, sceneId, cutoff)
+            ?: return
+        val restored = log.oldValue
+        val current = roleCardSceneRepo.getSceneById(sceneId)?.userPerception
+        if (restored == current) return
+        if (restored == null) {
+            roleCardSceneRepo.clearUserPerception(sceneId)
+        } else {
+            roleCardSceneRepo.updateUserPerception(sceneId, restored)
+        }
+        memoryChangeLogRepository.appendPerceptionChange(
+            roleId = roleId,
+            userId = userId,
+            sceneId = sceneId,
+            targetId = sceneId,
+            op = MemoryChangeLogEntity.OP_DEL,
+            oldValue = current,
+            newValue = restored,
+            sourceHistoryId = historyId,
+            batchId = null
+        )
     }
 
     /**
@@ -222,35 +296,36 @@ class ChatDealService(
                 return Result.failure(SecurityException("无权操作此消息"))
             }
 
-            // 内部函数：完全删除记录并清理相关总结
-            suspend fun deleteFullRecord(): String {
-                // 1. 获取最新5条已精炼记录
-                val recentRefined = userDialogueHistoryRepo.getRecentDialogues(
-                    roleId = roleId,
-                    userId = userId,
-                    sceneId = sceneId,
-                    limit = 5,
-                    isRefined = "1"
-                )
-                // 检查是否有精炼中的记录
-                val latest = userDialogueHistoryRepo.getRecentDialogues(
-                    roleId = roleId,
-                    userId = userId,
-                    sceneId = sceneId,
-                    limit = 1
-                )
-                val hasRefining = latest.isNotEmpty() && latest[0].refiningDialogue?.isNotBlank() == true
+            val execute: suspend () -> Result<Map<String, Any?>> = execute@{
+                // 撤回使该轮事件失效（软失效 + DEL 日志，保留墓碑审计）
+                supersedeEventsForHistory(historyId)
 
-                val needClearRefs = recentRefined.any { it.historyId == historyId } || hasRefining
+                // 内部函数：完全删除记录并清理相关总结
+                suspend fun deleteFullRecord(): String {
+                    // 1. 获取最新5条已精炼记录
+                    val recentRefined = userDialogueHistoryRepo.getRecentDialogues(
+                        roleId = roleId,
+                        userId = userId,
+                        sceneId = sceneId,
+                        limit = 5,
+                        isRefined = "1"
+                    )
+                    // 检查是否有精炼中的记录
+                    val latest = userDialogueHistoryRepo.getRecentDialogues(
+                        roleId = roleId,
+                        userId = userId,
+                        sceneId = sceneId,
+                        limit = 1
+                    )
+                    val hasRefining = latest.isNotEmpty() && latest[0].refiningDialogue?.isNotBlank() == true
 
-                // 2. 全部写操作放同一事务：跨表删除中途失败整体回滚，不留孤儿引用
-                val deleteAll: suspend () -> Unit = {
+                    val needClearRefs = recentRefined.any { it.historyId == historyId } || hasRefining
+
                     if (needClearRefs) {
-                        // 清空角色认知
-                        val role = roleCardRepo.getByRoleId(roleId)
-                        if (role != null) {
-                            roleCardRepo.updateRole(role.copy(userPerception = null))
-                        }
+                        // 场景认知按旧值日志回滚（不再误清 role_card.user_perception；
+                        // 无日志的存量数据保持现状）
+                        val cutoff = dialogue.dialogueTime.takeIf { it > 0 } ?: System.currentTimeMillis()
+                        rollbackScenePerception(roleId, userId, sceneId, cutoff, historyId)
                         // 将最近5条已精炼记录的 is_refined 置为 0
                         userDialogueHistoryRepo.updateRecentFiveRefinedToNot(roleId, userId, sceneId)
                         // 删除关联的 chat_summary_info
@@ -258,88 +333,86 @@ class ChatDealService(
                         // 删除关联的 user_dialogue_history_summary
                         userDialogueHistorySummaryRepo.deleteByHistoryId(historyId)
                     }
-                    // 删除主记录（事件时间线按溯源 ID 级联清理，防孤儿事件残留召回）
-                    userDialogueEventRepository?.deleteBySourceHistoryId(historyId)
+                    // 删除主记录（事件已在事务开头软失效，保留墓碑）
                     userDialogueHistoryRepo.deleteById(historyId)
+                    return "delete"
                 }
-                if (db != null) {
-                    db.withTransaction { deleteAll() }
-                } else {
-                    deleteAll()
+
+                // 根据撤回类型处理
+                if (recallType == "user") {
+                    if (!dialogue.userDialogue.isNullOrBlank()) {
+                        // 将 user_dialogue 置空
+                        userDialogueHistoryRepo.update(dialogue.copy(userDialogue = ""))
+                        // 检查是否两个字段都为空
+                        val updated = userDialogueHistoryRepo.getById(historyId)
+                        if ((updated?.userDialogue.isNullOrBlank()) && (updated?.systemDialogue.isNullOrBlank())) {
+                            deleteFullRecord()
+                            val resultMap = mapOf(
+                                "action" to "delete",
+                                "message" to "整条记录已删除"
+                            )
+                            return@execute Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                        }
+                        val resultMap = mapOf(
+                            "action" to "partial",
+                            "field" to "user",
+                            "message" to "用户消息已撤回"
+                        )
+                        return@execute Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                    } else {
+                        // 已经为空，直接删除整条记录
+                        deleteFullRecord()
+                        val resultMap = mapOf(
+                            "action" to "delete",
+                            "message" to "整条记录已删除"
+                        )
+                        return@execute Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                    }
+                } else { // system
+                    if (!dialogue.systemDialogue.isNullOrBlank()) {
+                        // 将 system_dialogue 置空并同步清空变体位：
+                        // 若残留变体，switchVariant 可把已撤回内容复活写回（回流 prompt/总结/向量）
+                        userDialogueHistoryRepo.update(
+                            dialogue.copy(
+                                systemDialogue = "",
+                                systemDialogueVariants = null,
+                                systemDialogueVariantIndex = null
+                            )
+                        )
+                        val updated = userDialogueHistoryRepo.getById(historyId)
+                        if ((updated?.userDialogue.isNullOrBlank()) && (updated?.systemDialogue.isNullOrBlank())) {
+                            deleteFullRecord()
+                            val resultMap = mapOf(
+                                "action" to "delete",
+                                "message" to "整条记录已删除"
+                            )
+                            return@execute Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                        }
+                        val resultMap = mapOf(
+                            "action" to "partial",
+                            "field" to "system",
+                            "message" to "AI消息已撤回"
+                        )
+                        return@execute Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                    } else {
+                        deleteFullRecord()
+                        val resultMap = mapOf(
+                            "action" to "delete",
+                            "message" to "整条记录已删除"
+                        )
+                        return@execute Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
+                    }
                 }
-                return "delete"
             }
 
-            // 根据撤回类型处理
-            if (recallType == "user") {
-                if (!dialogue.userDialogue.isNullOrBlank()) {
-                    // 将 user_dialogue 置空
-                    userDialogueHistoryRepo.update(dialogue.copy(userDialogue = ""))
-                    // 检查是否两个字段都为空
-                    val updated = userDialogueHistoryRepo.getById(historyId)
-                    if ((updated?.userDialogue.isNullOrBlank()) && (updated?.systemDialogue.isNullOrBlank())) {
-                        deleteFullRecord()
-                        val resultMap = mapOf(
-                            "action" to "delete",
-                            "message" to "整条记录已删除"
-                        )
-                        return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
-                    }
-                    val resultMap = mapOf(
-                        "action" to "partial",
-                        "field" to "user",
-                        "message" to "用户消息已撤回"
-                    )
-                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
-                } else {
-                    // 已经为空，直接删除整条记录
-                    deleteFullRecord()
-                    val resultMap = mapOf(
-                        "action" to "delete",
-                        "message" to "整条记录已删除"
-                    )
-                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
-                }
-            } else { // system
-                if (!dialogue.systemDialogue.isNullOrBlank()) {
-                    // 将 system_dialogue 置空并同步清空变体位：
-                    // 若残留变体，switchVariant 可把已撤回内容复活写回（回流 prompt/总结/向量）
-                    userDialogueHistoryRepo.update(
-                        dialogue.copy(
-                            systemDialogue = "",
-                            systemDialogueVariants = null,
-                            systemDialogueVariantIndex = null
-                        )
-                    )
-                    val updated = userDialogueHistoryRepo.getById(historyId)
-                    if ((updated?.userDialogue.isNullOrBlank()) && (updated?.systemDialogue.isNullOrBlank())) {
-                        deleteFullRecord()
-                        val resultMap = mapOf(
-                            "action" to "delete",
-                            "message" to "整条记录已删除"
-                        )
-                        return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
-                    }
-                    val resultMap = mapOf(
-                        "action" to "partial",
-                        "field" to "system",
-                        "message" to "AI消息已撤回"
-                    )
-                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
-                } else {
-                    deleteFullRecord()
-                    val resultMap = mapOf(
-                        "action" to "delete",
-                        "message" to "整条记录已删除"
-                    )
-                    return Result.success(DataTool.toCamelKeys(resultMap) as Map<String, Any?>)
-                }
+            if (db != null) {
+                db.withTransaction { execute() }
+            } else {
+                execute()
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "撤回消息时发生异常", e)
             Result.failure(e)
         }
     }
-
-
 }

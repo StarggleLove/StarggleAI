@@ -70,6 +70,26 @@ interface ChatSummaryInfoDao {
         updatedAt: Long
     ): Int
 
+    /**
+     * 条件定向更新：仅当当前 refined_flag == :expectedFlag 时才写入新标志。
+     * 晚到/失败任务的状态回退用它，避免覆盖已被其他任务推进的状态。
+     * @return 命中的行数（0 = 行不存在或状态已被别的任务改变）
+     */
+    @Query("""
+        UPDATE chat_summary_info
+        SET refined_flag = :newFlag,
+            refining_dialogue = :refiningDialogue,
+            updated_at = :updatedAt
+        WHERE chat_summary_id = :chatSummaryId AND refined_flag = :expectedFlag
+    """)
+    suspend fun updateRefineResultIfCurrent(
+        chatSummaryId: String,
+        expectedFlag: String,
+        newFlag: String,
+        refiningDialogue: String?,
+        updatedAt: Long
+    ): Int
+
     @Query("DELETE FROM chat_summary_info WHERE chat_summary_id = :chatSummaryId")
     suspend fun deleteById(chatSummaryId: String): Int
 

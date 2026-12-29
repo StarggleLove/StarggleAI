@@ -40,7 +40,11 @@ data class ChatSummaryInfoEntity(
     val refiningDialogue: String? = null,
 
     @ColumnInfo(name = "refined_flag", defaultValue = "0")
-    val refinedFlag: String = "0", // 0未精炼, 1已精炼, 2精炼中
+    val refinedFlag: String = "0", // 0未精炼, 1已精炼, 2精炼中, 3已过期(stale，源消息已改/删，结果被丢弃)
+
+    /** 任务启动时源消息快照的哈希（MemorySourceHash）；写回前校验源仍有效，不符则丢弃晚到结果 */
+    @ColumnInfo(name = "source_hash")
+    val sourceHash: String? = null,
 
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),

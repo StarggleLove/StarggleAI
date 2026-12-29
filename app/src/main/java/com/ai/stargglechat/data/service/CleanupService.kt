@@ -74,10 +74,11 @@ object CleanupService {
                 "DELETE FROM user_dialogue_events WHERE scene_id IS NOT NULL AND scene_id NOT IN (SELECT DISTINCT scene_id FROM role_card_scene)"
             ).executeUpdateDelete()
 
-            // 11. user_dialogue_events: 删除 source_history_id 不存在于 user_dialogue_history 的孤儿事件
-            //（TEXT 雪花 ID 用字符串精确比较，不做 CAST 以防精度丢失）
+            // 11. user_dialogue_events: 删除 source_history_id 不存在于 user_dialogue_history 的孤儿有效事件
+            //（TEXT 雪花 ID 用字符串精确比较，不做 CAST 以防精度丢失；
+            // 只清 ACTIVE——撤回产生的 SUPERSEDED 墓碑在源历史行删除后仍保留，供审计/变体切回恢复）
             deleted["user_dialogue_events_orphan_history"] = db.compileStatement(
-                "DELETE FROM user_dialogue_events WHERE source_history_id IS NOT NULL AND source_history_id NOT IN (SELECT DISTINCT history_id FROM user_dialogue_history)"
+                "DELETE FROM user_dialogue_events WHERE status = 'ACTIVE' AND source_history_id IS NOT NULL AND source_history_id NOT IN (SELECT DISTINCT history_id FROM user_dialogue_history)"
             ).executeUpdateDelete()
 
             val total = deleted.values.sum()

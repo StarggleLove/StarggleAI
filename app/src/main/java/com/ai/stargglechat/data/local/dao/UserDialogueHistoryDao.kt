@@ -228,6 +228,17 @@ interface UserDialogueHistoryDao {
     suspend fun updateSummaryState(historyId: String, isRefinedSummary: String, refiningDialogue: String?): Int
 
     /**
+     * 仅当行仍处于「总结中」（is_refined_summary='2'）时复位为 '0' 并清占位。
+     * 晚到/失败任务用它复位时，不会清掉更新一轮任务刚写入的总结中状态。
+     */
+    @Query("""
+        UPDATE user_dialogue_history
+        SET is_refined_summary = '0', refining_dialogue = NULL
+        WHERE history_id = :historyId AND is_refined_summary = '2'
+    """)
+    suspend fun resetSummaryStateIfInProgress(historyId: String): Int
+
+    /**
      * 定向更新回复状态五列（回复落库主路径）。
      * 变体两列非重回时原样写回（调用方从写前重读的实体取值），
      * 使 is_refined_summary / refining_dialogue / embedding_vector 等并发写不被整实体快照覆盖。

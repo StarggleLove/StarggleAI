@@ -47,6 +47,24 @@ class ChatSummaryInfoRepository(private val dao: ChatSummaryInfoDao) {
         updatedAt = System.currentTimeMillis()
     ) > 0
 
+    /**
+     * 条件定向更新（仅当当前 flag == expectedFlag 时生效）。
+     * 用于异步总结的晚到丢弃/失败回退，避免覆盖更新任务的状态。
+     * @return 是否有命中的行
+     */
+    suspend fun updateRefineResultIfCurrent(
+        chatSummaryId: String,
+        expectedFlag: String,
+        newFlag: String,
+        refiningDialogue: String?
+    ): Boolean = dao.updateRefineResultIfCurrent(
+        chatSummaryId = chatSummaryId,
+        expectedFlag = expectedFlag,
+        newFlag = newFlag,
+        refiningDialogue = refiningDialogue,
+        updatedAt = System.currentTimeMillis()
+    ) > 0
+
     suspend fun deleteById(id: String): Boolean = dao.deleteById(id) > 0
 
     suspend fun deleteByRoleUserScene(roleId: String, userId: String, sceneId: String): Int =

@@ -55,7 +55,9 @@ class ChatStreamService(
     private val roleContentSummaryService: RoleContentSummaryService,
     private val roleCardSceneRepo: RoleCardSceneRepository,
     private val embeddingService: EmbeddingService,
-    private val lorebookService: LorebookService
+    private val lorebookService: LorebookService,
+    // 单聊事件时间线（重回成功后同步事件变体归属；可空默认：旧构造点/测试无需改动）
+    private val userDialogueEventRepository: com.ai.stargglechat.data.repository.UserDialogueEventRepository? = null
 ) {
 
     // 雪花 ID 生成器（可根据需要调整数据中心 ID 和机器 ID）
@@ -389,6 +391,8 @@ class ChatStreamService(
         var summaryFlag = true
         val summaryInfo = chatSummaryInfoRepo.getChatSummaryFlag(roleId, userId, sceneId)
         if (summaryInfo != null) {
+            // refinedFlag: "0"未精炼 "1"已精炼 "2"精炼中 "3"已过期(stale，晚到结果被丢弃)
+            // "3" 落入 else：summaryFlag 保持 true，允许下一轮正常触发总结
             when (summaryInfo.refinedFlag) {
                 "2" -> summaryFlag = false
                 "0" -> {
@@ -570,6 +574,18 @@ class ChatStreamService(
             systemDialogueVariants = variantState.first,
             systemDialogueVariantIndex = variantState.second
         )
+
+        // 重回成功：新回复成为活跃变体，旧变体产出的事件置 SUPERSEDED（切回旧变体时由 switchVariant 恢复）
+        if (isRegenerate) {
+            val activeIndex = variantState.second
+            if (activeIndex != null) {
+                try {
+                    userDialogueEventRepository?.syncActiveVariant(history.historyId, activeIndex)
+                } catch (e: Exception) {
+                    AppLogger.w(TAG, "重回后同步事件变体归属失败: historyId=${history.historyId}", e)
+                }
+            }
+        }
 
         // 总结逻辑（场景卡缺失时跳过总结，但不影响回复落库）
         if (roleCardScene != null && !oldUserContent.isNullOrEmpty() && outmsg.isNotEmpty() &&

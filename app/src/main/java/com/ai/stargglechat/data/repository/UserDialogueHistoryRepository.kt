@@ -276,6 +276,10 @@ class UserDialogueHistoryRepository(
     suspend fun updateSummaryState(historyId: String, isRefinedSummary: String, refiningDialogue: String?): Int =
         dao.updateSummaryState(historyId, isRefinedSummary, refiningDialogue)
 
+    /** 仅当行仍处于「总结中」时复位为未总结（晚到/失败任务的安全复位） */
+    suspend fun resetSummaryStateIfInProgress(historyId: String): Int =
+        dao.resetSummaryStateIfInProgress(historyId)
+
     /** 定向更新回复状态五列（回复落库主路径，避免整实体快照覆盖并发写） */
     suspend fun updateReplyState(
         historyId: String,

@@ -1,9 +1,14 @@
 package com.ai.stargglechat.data.service
 
+import com.ai.stargglechat.data.local.entity.MemoryChangeLogEntity
+import com.ai.stargglechat.data.local.entity.RoleCardSceneEntity
+import com.ai.stargglechat.data.local.entity.UserDialogueEventEntity
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
+import com.ai.stargglechat.data.repository.MemoryChangeLogRepository
 import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.RoleCardSceneRepository
+import com.ai.stargglechat.data.repository.UserDialogueEventRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
 import com.ai.stargglechat.data.repository.UserInfoRepository
@@ -21,7 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 变体相关的消息处理：编辑同步活跃变体位、switchVariant 切换与权限校验。
+ * 变体与撤回相关的消息处理：
+ * - 编辑同步活跃变体位、switchVariant 切换与权限校验、切换后同步事件变体归属
+ * - 撤回：事件软失效 + DEL 日志（部分撤回与整条删除都要）；整条删除按旧值日志回滚场景认知，
+ *   无日志的存量数据保持现状，且不再误清 role_card.user_perception
  */
 class ChatDealServiceVariantTest {
 
@@ -31,10 +39,12 @@ class ChatDealServiceVariantTest {
     private val userInfoRepo = mockk<UserInfoRepository>(relaxed = true)
     private val chatSummaryInfoRepo = mockk<ChatSummaryInfoRepository>(relaxed = true)
     private val historySummaryRepo = mockk<UserDialogueHistorySummaryRepository>(relaxed = true)
-    private val dialogueEventRepo = mockk<com.ai.stargglechat.data.repository.UserDialogueEventRepository>(relaxed = true)
+    private val dialogueEventRepo = mockk<UserDialogueEventRepository>(relaxed = true)
+    private val changeLogRepo = mockk<MemoryChangeLogRepository>(relaxed = true)
 
     private val service = ChatDealService(
         historyRepo, roleCardRepo, roleCardSceneRepo, userInfoRepo, chatSummaryInfoRepo, historySummaryRepo,
+        memoryChangeLogRepository = changeLogRepo,
         userDialogueEventRepository = dialogueEventRepo
     )
 
@@ -52,6 +62,34 @@ class ChatDealServiceVariantTest {
         systemDialogue = systemDialogue,
         systemDialogueVariants = variants,
         systemDialogueVariantIndex = index
+    )
+
+    private fun event(text: String) = UserDialogueEventEntity(
+        eventId = "e-${text.hashCode()}",
+        roleId = "r1",
+        userId = "u1",
+        sceneId = "s1",
+        eventText = text,
+        sourceHistoryId = "h1"
+    )
+
+    private fun perceptionLog(op: String, oldValue: String?, newValue: String?) = MemoryChangeLogEntity(
+        logId = "l1",
+        roleId = "r1",
+        userId = "u1",
+        sceneId = "s1",
+        tableName = MemoryChangeLogEntity.TABLE_PERCEPTION,
+        targetId = "s1",
+        op = op,
+        oldValue = oldValue,
+        newValue = newValue,
+        sourceHistoryId = "h0",
+        batchId = "cs0"
+    )
+
+    private fun scene(perception: String?) = RoleCardSceneEntity(
+        sceneId = "s1", userId = "u1", roleId = "r1",
+        dialogueScene = "武侠世界", userPerception = perception
     )
 
     @Test
@@ -115,6 +153,8 @@ class ChatDealServiceVariantTest {
         assertTrue(result.isSuccess)
         assertEquals("甲", captured.captured.systemDialogue)
         assertEquals(0, captured.captured.systemDialogueVariantIndex)
+        // 切换变体同步事件归属：新活跃变体的事件恢复 ACTIVE，其余置 SUPERSEDED
+        coVerify(exactly = 1) { dialogueEventRepo.syncActiveVariant("h1", 0) }
     }
 
     @Test
@@ -125,6 +165,7 @@ class ChatDealServiceVariantTest {
 
         assertTrue(result.isFailure)
         coVerify(exactly = 0) { historyRepo.update(any()) }
+        coVerify(exactly = 0) { dialogueEventRepo.syncActiveVariant(any(), any()) }
     }
 
     @Test
@@ -135,6 +176,7 @@ class ChatDealServiceVariantTest {
 
         assertTrue(result.isFailure)
         coVerify(exactly = 0) { historyRepo.update(any()) }
+        coVerify(exactly = 0) { dialogueEventRepo.syncActiveVariant(any(), any()) }
     }
 
     @Test
@@ -158,13 +200,42 @@ class ChatDealServiceVariantTest {
     }
 
     @Test
-    fun `recall full delete removes events by source history id`() = runTest {
-        // 整条删除必须级联清理事件时间线，防孤儿事件残留被总结召回
+    fun `partial recall soft supersedes active events with DEL log`() = runTest {
+        // 部分撤回同样要软失效该轮事件：内容已变，旧事件不应再注入后续总结
+        coEvery { historyRepo.getById("h1") } returnsMany listOf(
+            entity(systemDialogue = "乙"),
+            entity(systemDialogue = "")
+        )
+        coEvery { historyRepo.update(any()) } just runs
+        coEvery { dialogueEventRepo.getBySourceHistoryId("h1") } returns listOf(
+            event("登上山顶"),
+            event("旧墓碑").copy(status = UserDialogueEventEntity.STATUS_SUPERSEDED)
+        )
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "system"
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("partial", result.getOrNull()?.get("action"))
+        val captured = slot<List<UserDialogueEventEntity>>()
+        coVerify {
+            changeLogRepo.appendEventChanges(capture(captured), MemoryChangeLogEntity.OP_DEL, null, "h1")
+        }
+        assertEquals(listOf("登上山顶"), captured.captured.map { it.eventText })
+        coVerify(exactly = 1) { dialogueEventRepo.supersedeBySourceHistoryId("h1") }
+        coVerify(exactly = 0) { dialogueEventRepo.deleteBySourceHistoryId(any()) }
+    }
+
+    @Test
+    fun `recall full delete soft supersedes events instead of physical delete`() = runTest {
+        // 整条删除改为软失效 + DEL 日志（保留墓碑），不再物理删除事件
         coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "") // userDialogue 已空 → 直接整条删除分支
         coEvery {
             historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
         } returns emptyList()
         coEvery { historyRepo.deleteById("h1") } returns true
+        coEvery { dialogueEventRepo.getBySourceHistoryId("h1") } returns listOf(event("登上山顶"))
 
         val result = service.recallMessage(
             userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
@@ -172,7 +243,85 @@ class ChatDealServiceVariantTest {
 
         assertTrue(result.isSuccess)
         assertEquals("delete", result.getOrNull()?.get("action"))
-        coVerify(exactly = 1) { dialogueEventRepo.deleteBySourceHistoryId("h1") }
+        coVerify { dialogueEventRepo.supersedeBySourceHistoryId("h1") }
+        coVerify { changeLogRepo.appendEventChanges(any(), MemoryChangeLogEntity.OP_DEL, null, "h1") }
+        coVerify(exactly = 0) { dialogueEventRepo.deleteBySourceHistoryId(any()) }
         coVerify(exactly = 1) { historyRepo.deleteById("h1") }
+    }
+
+    @Test
+    fun `full recall rolls back scene perception from change log old value`() = runTest {
+        coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "")
+        coEvery {
+            historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
+        } returns listOf(entity(userDialogue = "")) // 命中最近5条已精炼 → needClearRefs
+        coEvery { historyRepo.deleteById("h1") } returns true
+        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
+        coEvery { changeLogRepo.getLatestPerceptionStateBefore(any(), any(), any(), any()) } returns
+            perceptionLog(MemoryChangeLogEntity.OP_MOD, oldValue = "旧认知", newValue = "新认知")
+        coEvery { roleCardSceneRepo.getSceneById("s1") } returns scene("新认知")
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
+        )
+
+        assertTrue(result.isSuccess)
+        coVerify { roleCardSceneRepo.updateUserPerception("s1", "旧认知") }
+        coVerify {
+            changeLogRepo.appendPerceptionChange(
+                roleId = "r1", userId = "u1", sceneId = "s1", targetId = "s1",
+                op = MemoryChangeLogEntity.OP_DEL,
+                oldValue = "新认知", newValue = "旧认知",
+                sourceHistoryId = "h1", batchId = null
+            )
+        }
+        // 不再误清角色卡上的 user_perception
+        coVerify(exactly = 0) { roleCardRepo.updateRole(any()) }
+    }
+
+    @Test
+    fun `full recall clears scene perception when rolling back first summary`() = runTest {
+        coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "")
+        coEvery {
+            historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
+        } returns listOf(entity(userDialogue = ""))
+        coEvery { historyRepo.deleteById("h1") } returns true
+        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
+        // 首次总结是 ADD，old_value=null → 回滚即清空（恢复为 NULL，不遮蔽角色卡回退）
+        coEvery { changeLogRepo.getLatestPerceptionStateBefore(any(), any(), any(), any()) } returns
+            perceptionLog(MemoryChangeLogEntity.OP_ADD, oldValue = null, newValue = "新认知")
+        coEvery { roleCardSceneRepo.getSceneById("s1") } returns scene("新认知")
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
+        )
+
+        assertTrue(result.isSuccess)
+        coVerify { roleCardSceneRepo.clearUserPerception("s1") }
+        coVerify(exactly = 0) { roleCardSceneRepo.updateUserPerception(any(), any()) }
+        coVerify(exactly = 0) { roleCardRepo.updateRole(any()) }
+    }
+
+    @Test
+    fun `full recall keeps scene perception when no change log exists`() = runTest {
+        // 存量数据（日志功能上线前）无旧值可回滚：宁可不回滚也不清空
+        coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "")
+        coEvery {
+            historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
+        } returns listOf(entity(userDialogue = ""))
+        coEvery { historyRepo.deleteById("h1") } returns true
+        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
+        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
+        coEvery { changeLogRepo.getLatestPerceptionStateBefore(any(), any(), any(), any()) } returns null
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
+        )
+
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { roleCardSceneRepo.updateUserPerception(any(), any()) }
+        coVerify(exactly = 0) { roleCardSceneRepo.clearUserPerception(any()) }
+        coVerify(exactly = 0) { changeLogRepo.appendPerceptionChange(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { roleCardRepo.updateRole(any()) }
     }
 }
