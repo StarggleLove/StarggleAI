@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import com.ai.stargglechat.data.local.entity.RoleCardEntity
@@ -177,6 +179,11 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
     private val _showAuthDialog = MutableStateFlow(false)
     val showAuthDialog: StateFlow<Boolean> = _showAuthDialog.asStateFlow()
 
+    // 验证码倒计时（秒）：deadline 持久化到 prefs，关闭弹窗或重启应用后仍保持
+    private val _codeCountdown = MutableStateFlow(0)
+    val codeCountdown: StateFlow<Int> = _codeCountdown.asStateFlow()
+    private var codeCountdownJob: Job? = null
+
     private val _showLogoutDialog = MutableStateFlow(false)
     val showLogoutDialog: StateFlow<Boolean> = _showLogoutDialog.asStateFlow()
 
@@ -206,6 +213,8 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
     companion object {
         const val CLOUD_PAGE_SIZE = 10
         const val PAGE_SIZE = 10
+        private const val CODE_COOLDOWN_MS = 60_000L
+        private const val KEY_CODE_DEADLINE = "verificationCodeDeadline"
     }
 
     // 云端角色分页
@@ -281,6 +290,7 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
         val identity = identityStore.ensureLocalIdentity()
         _userId.value = identity.activeUserId
         _isLoggedIn.value = identity.isCloudSession
+        resumeCodeCountdown()
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 guestIdentityService.ensureGuestUser(identity.localUserId)
@@ -1059,6 +1069,7 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
             _toastMessage.value = AppLocale.string(R.string.common_offline_message)
             return
         }
+        startCodeCountdown()
         viewModelScope.launch(Dispatchers.IO) {
             val client = OkHttpClient.Builder()
                 .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
@@ -1112,6 +1123,39 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearRegistrationSuccess() {
         _registrationSuccess.value = false
+    }
+
+    /** 开始 60s 验证码倒计时，deadline 落盘以便弹窗重开/重启后继续倒数 */
+    private fun startCodeCountdown() {
+        val deadline = System.currentTimeMillis() + CODE_COOLDOWN_MS
+        prefs.edit().putLong(KEY_CODE_DEADLINE, deadline).apply()
+        launchCodeCountdown(deadline)
+    }
+
+    /** 冷启动恢复未结束的验证码倒计时 */
+    private fun resumeCodeCountdown() {
+        val deadline = prefs.getLong(KEY_CODE_DEADLINE, 0L)
+        if (deadline > System.currentTimeMillis()) {
+            launchCodeCountdown(deadline)
+        } else if (deadline != 0L) {
+            prefs.edit().remove(KEY_CODE_DEADLINE).apply()
+        }
+    }
+
+    private fun launchCodeCountdown(deadline: Long) {
+        codeCountdownJob?.cancel()
+        codeCountdownJob = viewModelScope.launch {
+            while (true) {
+                val remaining = ((deadline - System.currentTimeMillis() + 999) / 1000).toInt()
+                if (remaining <= 0) {
+                    _codeCountdown.value = 0
+                    prefs.edit().remove(KEY_CODE_DEADLINE).apply()
+                    break
+                }
+                _codeCountdown.value = remaining
+                delay(500)
+            }
+        }
     }
 
     fun showLogoutConfirm() { _showLogoutDialog.value = true }

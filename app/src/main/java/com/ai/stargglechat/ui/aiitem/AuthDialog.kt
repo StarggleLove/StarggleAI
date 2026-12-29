@@ -2,6 +2,8 @@ package com.ai.stargglechat.ui.aiitem
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,12 +14,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.ai.stargglechat.R
-import kotlinx.coroutines.delay
 
 @Composable
 fun AuthDialog(
     isLogin: Boolean,
+    codeCountdown: Int,
     onToggleMode: () -> Unit,
     onLogin: (String, String) -> Unit,
     onRegister: (String, String, String, String, String) -> Unit,
@@ -35,25 +38,31 @@ fun AuthDialog(
     var regVerificationCode by remember { mutableStateOf("") }
     var agreeTerms by remember { mutableStateOf(false) }
 
-    // 验证码倒计时
-    var countdown by remember { mutableStateOf(0) }
-    val isCounting = countdown > 0
-
-    LaunchedEffect(isCounting) {
-        // 循环递减：原实现只递减一次即结束（key 不再变化不会重启），倒计时会冻结在 59
-        while (countdown > 0) {
-            delay(1000)
-            countdown--
-        }
-    }
+    // 验证码倒计时由 ViewModel 维护（关闭弹窗后重新打开仍保持剩余秒数）
+    val isCounting = codeCountdown > 0
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = {
-            Text(
-                if (isLogin) stringResource(R.string.auth_login_title) else stringResource(R.string.auth_register_title),
-                color = colors.onBackground
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (isLogin) stringResource(R.string.auth_login_title) else stringResource(R.string.auth_register_title),
+                    color = colors.onBackground,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = stringResource(R.string.auth_close),
+                        tint = colors.onBackground.copy(alpha = 0.7f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -158,7 +167,6 @@ fun AuthDialog(
                             onClick = {
                                 if (!isCounting && regEmail.isNotBlank()) {
                                     onSendVerificationCode(regEmail)
-                                    countdown = 60
                                 }
                             },
                             enabled = !isCounting,
@@ -169,7 +177,7 @@ fun AuthDialog(
                             modifier = Modifier.height(56.dp)
                         ) {
                             Text(
-                                if (isCounting) stringResource(R.string.auth_code_countdown, countdown) else stringResource(R.string.auth_get_code),
+                                if (isCounting) stringResource(R.string.auth_code_countdown, codeCountdown) else stringResource(R.string.auth_get_code),
                                 fontSize = 13.sp,
                                 color = if (isCounting) colors.onSurface.copy(alpha = 0.5f) else Color.White
                             )

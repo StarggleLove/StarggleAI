@@ -106,6 +106,8 @@
     <string name="auth_register">Sign up</string>
     <string name="auth_to_register">No account? Sign up</string>
     <string name="auth_to_login">Have an account? Sign in</string>
+    <string name="auth_close">Close</string>
+    <string name="auth_register_closed">Registration is closed</string>
 
     <!-- ══════════ item_* ══════════ -->
     <string name="item_login_success">Signed in</string>

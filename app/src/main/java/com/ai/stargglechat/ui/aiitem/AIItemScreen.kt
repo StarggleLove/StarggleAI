@@ -66,6 +66,7 @@ fun AIItemScreen(
     val isLoggedIn by viewModel.isLoggedIn.collectAsState()
     val userId by viewModel.userId.collectAsState()
     val showAuthDialog by viewModel.showAuthDialog.collectAsState()
+    val authCodeCountdown by viewModel.codeCountdown.collectAsState()
     val showLogoutDialog by viewModel.showLogoutDialog.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
     val registrationSuccess by viewModel.registrationSuccess.collectAsState()
@@ -84,6 +85,7 @@ fun AIItemScreen(
     val isLoadingMoreLocalRoles by viewModel.isLoadingMoreLocalRoles.collectAsState()
 
     val context = LocalContext.current
+    val registerClosedMsg = stringResource(R.string.auth_register_closed)
 
     val scope = rememberCoroutineScope() // 用于异步创建场景
 
@@ -682,7 +684,15 @@ fun AIItemScreen(
         if (showAuthDialog) {
             AuthDialog(
                 isLogin = authIsLogin,
-                onToggleMode = { authIsLogin = !authIsLogin },
+                codeCountdown = authCodeCountdown,
+                onToggleMode = {
+                    if (authIsLogin) {
+                        // 注册通道关闭：不切换到注册页，仅提示
+                        Toast.makeText(context, registerClosedMsg, Toast.LENGTH_SHORT).show()
+                    } else {
+                        authIsLogin = true
+                    }
+                },
                 onLogin = { email, password -> viewModel.login(email, password) },
                 onRegister = { email, password, nickname, confirmPassword, verificationCode ->
                     viewModel.register(email, password, nickname, confirmPassword, verificationCode)
