@@ -62,6 +62,7 @@
     <string name="chat_reset_success">Conversation reset</string>
     <string name="chat_reset_failed">Reset failed</string>
     <string name="chat_tts_failed_detail">Speech synthesis failed: %1$s</string>
+    <string name="chat_tts_no_model">No voice model configured</string>
     <string name="chat_clone_scene_failed_detail">Failed to clone scene: %1$s</string>
     <!-- Reply candidate variants -->
     <string name="chat_variant_prev">Previous version</string>

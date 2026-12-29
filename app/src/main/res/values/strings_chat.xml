@@ -62,6 +62,7 @@
     <string name="chat_reset_success">对话已重置</string>
     <string name="chat_reset_failed">重置失败</string>
     <string name="chat_tts_failed_detail">语音合成失败: %1$s</string>
+    <string name="chat_tts_no_model">未配置语音模型</string>
     <string name="chat_clone_scene_failed_detail">克隆场景失败: %1$s</string>
     <!-- 回复候选变体 -->
     <string name="chat_variant_prev">上一版本</string>

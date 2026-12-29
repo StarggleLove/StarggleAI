@@ -890,6 +890,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     // ── TTS ──
     fun synthesizeAndPlay(context: Context, messageId: String, text: String) {
         viewModelScope.launch {
+            // 未启用语音模型时直接提示，避免回落到免费 Edge 接口后报一堆网络错误码
+            if (aiModelRepo.getActiveTtsModel(userId) == null) {
+                TTSPlayer.setErrorState(messageId)
+                _toastMessage.value = AppLocale.string(R.string.chat_tts_no_model)
+                return@launch
+            }
             TTSPlayer.setLoadingState(messageId)
             try {
                 val (data, _, error) = chatTTSService.synthesize(
