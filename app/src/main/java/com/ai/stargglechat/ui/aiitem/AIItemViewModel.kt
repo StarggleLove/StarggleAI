@@ -138,6 +138,7 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
     // ── 本地身份 / 访客模式 ──
     private val identityStore: IdentityStore = StarggleChatApp.instance.identityStore
     private val guestIdentityService = GuestIdentityService(userInfoRepo)
+    private val presetRoleSeeder = PresetRoleSeeder(application, roleCardRepo)
     private val userDataMigrationService = UserDataMigrationService(db, userInfoRepo)
 
     // ── 本地持久化 ──
@@ -363,7 +364,7 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
 
             try {
                 val offset = (page - 1) * pageSize
-                val entities = roleCardRepo.advancedSearch(
+                var entities = roleCardRepo.advancedSearch(
                     roleName = null,
                     userId = null,
                     sceneType = "public",
@@ -371,6 +372,18 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
                     limit = pageSize,
                     offset = offset
                 )
+
+                // 本地没有任何角色：首次进入探索页时注入内置预设角色后重新查询
+                if (isFirstPage && entities.isEmpty() && presetRoleSeeder.seedIfEmpty() > 0) {
+                    entities = roleCardRepo.advancedSearch(
+                        roleName = null,
+                        userId = null,
+                        sceneType = "public",
+                        searchParams = null,
+                        limit = pageSize,
+                        offset = offset
+                    )
+                }
 
                 if (entities.isNotEmpty()) {
                     val roleItems = entities.map { role ->
