@@ -67,6 +67,7 @@ data class MemoryChangeLogEntity(
     companion object {
         const val TABLE_PERCEPTION = "user_perception"
         const val TABLE_EVENT = "user_dialogue_event"
+        const val TABLE_LIVE_STATE = "role_live_state"
         const val OP_ADD = "ADD"
         const val OP_MOD = "MOD"
         const val OP_DEL = "DEL"

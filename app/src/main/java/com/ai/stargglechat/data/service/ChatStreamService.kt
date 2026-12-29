@@ -11,11 +11,13 @@ import com.ai.stargglechat.data.local.entity.UserInfoEntity
 import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
 import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.RoleCardSceneRepository
+import com.ai.stargglechat.data.repository.RoleLiveStateRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserInfoRepository
 import com.ai.stargglechat.data.util.DataTool
 import com.ai.stargglechat.data.util.MessageVariants
 import com.ai.stargglechat.data.util.PromptBuilder
+import com.ai.stargglechat.data.util.RoleStateSchema
 import com.ai.stargglechat.network.llm.LlmConfigResolver
 import com.ai.stargglechat.network.service.CallModelStreamService
 import com.ai.stargglechat.network.service.DeepSeekService
@@ -56,6 +58,9 @@ class ChatStreamService(
     private val roleCardSceneRepo: RoleCardSceneRepository,
     private val embeddingService: EmbeddingService,
     private val lorebookService: LorebookService,
+    // 角色实时状态：读当前态用于 prompt 注入 + 每轮回复后启动异步状态更新
+    private val roleLiveStateRepository: RoleLiveStateRepository,
+    private val roleStateUpdateService: RoleStateUpdateService,
     // 单聊事件时间线（重回成功后同步事件变体归属；可空默认：旧构造点/测试无需改动）
     private val userDialogueEventRepository: com.ai.stargglechat.data.repository.UserDialogueEventRepository? = null
 ) {
@@ -443,6 +448,19 @@ class ChatStreamService(
             ""
         }
 
+        // 角色实时状态快照（无状态行/全空则空串，PromptBuilder 不渲染 <character_state> 段）
+        val characterState = try {
+            val stateRow = roleLiveStateRepository.getByScope(roleId, userId, sceneId)
+            if (stateRow != null) {
+                RoleStateSchema.renderForPrompt(RoleStateSchema.decode(stateRow.fieldsJson))
+            } else {
+                ""
+            }
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "角色实时状态读取失败，跳过注入", e)
+            ""
+        }
+
         val aiSystem = PromptBuilder.setDarkCatData(
             userName = userInfo.userName,
             roleName = roleCard.roleName,
@@ -457,7 +475,8 @@ class ChatStreamService(
             lorebookBlock = lorebookBlock.takeIf { it.isNotBlank() },
             personality = roleCard.personality,
             mesExample = roleCard.mesExample,
-            postHistoryInstructions = roleCard.postHistoryInstructions
+            postHistoryInstructions = roleCard.postHistoryInstructions,
+            characterState = characterState.takeIf { it.isNotBlank() }
         )
 
         // 用户数据（历史对话）
@@ -584,6 +603,16 @@ class ChatStreamService(
                 } catch (e: Exception) {
                     AppLogger.w(TAG, "重回后同步事件变体归属失败: historyId=${history.historyId}", e)
                 }
+            }
+        }
+
+        // 角色实时状态异步更新：每轮回复落库后独立异步 LLM 输出字段 patch；
+        // 未配置模型/离线/解析失败静默跳过（状态表保持空），不依赖 isDeal
+        if (roleCardScene != null && outmsg.isNotEmpty()) {
+            try {
+                roleStateUpdateService.startUpdate(roleId, userId, sceneId, history.historyId)
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "启动角色状态更新失败: historyId=${history.historyId}", e)
             }
         }
 

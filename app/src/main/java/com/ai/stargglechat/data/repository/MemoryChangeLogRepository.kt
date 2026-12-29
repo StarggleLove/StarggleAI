@@ -72,6 +72,36 @@ class MemoryChangeLogRepository(private val dao: MemoryChangeLogDao) {
         dao.insertAll(logs)
     }
 
+    /** 通用变更日志写入（role_live_state 等非专用表用） */
+    suspend fun appendChange(
+        tableName: String,
+        roleId: String,
+        userId: String,
+        sceneId: String?,
+        targetId: String,
+        op: String,
+        oldValue: String?,
+        newValue: String?,
+        sourceHistoryId: String?,
+        batchId: String?
+    ): MemoryChangeLogEntity {
+        val log = MemoryChangeLogEntity(
+            logId = snowflakeIdGenerator.nextIdString(),
+            roleId = roleId,
+            userId = userId,
+            sceneId = sceneId,
+            tableName = tableName,
+            targetId = targetId,
+            op = op,
+            oldValue = oldValue,
+            newValue = newValue,
+            sourceHistoryId = sourceHistoryId,
+            batchId = batchId
+        )
+        dao.insert(log)
+        return log
+    }
+
     /** 取截止时间前最近一条可回滚的 perception 状态日志（排除 DEL） */
     suspend fun getLatestPerceptionStateBefore(
         roleId: String,
@@ -80,6 +110,16 @@ class MemoryChangeLogRepository(private val dao: MemoryChangeLogDao) {
         cutoff: Long
     ): MemoryChangeLogEntity? =
         dao.getLatestPerceptionStateBefore(roleId, userId, sceneId, cutoff)
+
+    /** 取截止时间前最近一条可回滚的指定表状态日志（排除 DEL） */
+    suspend fun getLatestStateBefore(
+        tableName: String,
+        roleId: String,
+        userId: String,
+        sceneId: String,
+        cutoff: Long
+    ): MemoryChangeLogEntity? =
+        dao.getLatestStateBefore(tableName, roleId, userId, sceneId, cutoff)
 
     suspend fun getBySourceHistoryId(historyId: String): List<MemoryChangeLogEntity> =
         dao.getBySourceHistoryId(historyId)

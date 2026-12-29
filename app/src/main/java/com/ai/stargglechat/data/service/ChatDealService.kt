@@ -11,6 +11,7 @@ import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
 import com.ai.stargglechat.data.repository.MemoryChangeLogRepository
 import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.RoleCardSceneRepository
+import com.ai.stargglechat.data.repository.RoleLiveStateRepository
 import com.ai.stargglechat.data.repository.UserDialogueEventRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
@@ -35,6 +36,8 @@ class ChatDealService(
     private val chatSummaryInfoRepo: ChatSummaryInfoRepository,
     private val userDialogueHistorySummaryRepo: UserDialogueHistorySummaryRepository,
     private val memoryChangeLogRepository: MemoryChangeLogRepository,
+    // 角色实时状态（撤回整条时按旧值日志回滚）
+    private val roleLiveStateRepository: RoleLiveStateRepository,
     // 单聊事件时间线级联清理（可空默认：既有构造点/测试无需同步改动）
     private val userDialogueEventRepository: UserDialogueEventRepository? = null,
     private val db: RoomDatabase? = null
@@ -254,6 +257,61 @@ class ChatDealService(
     }
 
     /**
+     * 按变更日志回滚角色实时状态（role_live_state）到截止时间前的最近版本。
+     * 无日志记录时保持现状；old_value 为空（回滚到首次写入前）时删除状态行。
+     * 部分撤回不调用（下一次状态更新会以新原文修正）。
+     */
+    private suspend fun rollbackLiveState(
+        roleId: String,
+        userId: String,
+        sceneId: String,
+        cutoff: Long,
+        historyId: String
+    ) {
+        val log = memoryChangeLogRepository.getLatestStateBefore(
+            MemoryChangeLogEntity.TABLE_LIVE_STATE, roleId, userId, sceneId, cutoff
+        ) ?: return
+        val row = roleLiveStateRepository.getByScope(roleId, userId, sceneId)
+        val current = row?.fieldsJson
+        val restored = log.oldValue
+        if (restored == current) return
+        if (restored == null) {
+            if (row != null) roleLiveStateRepository.deleteByScope(roleId, userId, sceneId)
+            memoryChangeLogRepository.appendChange(
+                tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE,
+                roleId = roleId, userId = userId, sceneId = sceneId,
+                targetId = row?.stateId ?: sceneId,
+                op = MemoryChangeLogEntity.OP_DEL,
+                oldValue = current, newValue = null,
+                sourceHistoryId = historyId, batchId = null
+            )
+        } else {
+            if (row != null) {
+                roleLiveStateRepository.updateFields(row.stateId, restored, log.batchId, historyId)
+            } else {
+                // 行不存在但日志有旧值（异常场景）：按旧值重建当前态
+                val now = System.currentTimeMillis()
+                roleLiveStateRepository.insert(
+                    com.ai.stargglechat.data.local.entity.RoleLiveStateEntity(
+                        stateId = roleLiveStateRepository.nextId(),
+                        roleId = roleId, userId = userId, sceneId = sceneId,
+                        fieldsJson = restored, batchId = log.batchId,
+                        sourceHistoryId = historyId, createdAt = now, updatedAt = now
+                    )
+                )
+            }
+            memoryChangeLogRepository.appendChange(
+                tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE,
+                roleId = roleId, userId = userId, sceneId = sceneId,
+                targetId = row?.stateId ?: sceneId,
+                op = MemoryChangeLogEntity.OP_DEL,
+                oldValue = current, newValue = restored,
+                sourceHistoryId = historyId, batchId = null
+            )
+        }
+    }
+
+    /**
      * 撤回消息（部分撤回或完全删除，并清理相关总结数据）
      * @param encryptedUserId 加密的用户ID
      * @param roleId 角色ID
@@ -326,6 +384,8 @@ class ChatDealService(
                         // 无日志的存量数据保持现状）
                         val cutoff = dialogue.dialogueTime.takeIf { it > 0 } ?: System.currentTimeMillis()
                         rollbackScenePerception(roleId, userId, sceneId, cutoff, historyId)
+                        // 角色实时状态按旧值日志回滚（无日志的存量数据保持现状）
+                        rollbackLiveState(roleId, userId, sceneId, cutoff, historyId)
                         // 将最近5条已精炼记录的 is_refined 置为 0
                         userDialogueHistoryRepo.updateRecentFiveRefinedToNot(roleId, userId, sceneId)
                         // 删除关联的 chat_summary_info

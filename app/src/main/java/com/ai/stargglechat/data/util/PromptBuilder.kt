@@ -210,7 +210,8 @@ $dialogueText
         lorebookBlock: String? = null,
         personality: String? = null,
         mesExample: String? = null,
-        postHistoryInstructions: String? = null
+        postHistoryInstructions: String? = null,
+        characterState: String? = null
     ): String {
         val roleReplyLengthEnd = (roleReplyLength)!! + 50
         val roleReplyLengthStart = (roleReplyLength) - 50
@@ -259,6 +260,8 @@ $dialogueText
         val personalityContent = optionalSection("角色性格", "charPersonality", personality, PERSONALITY_MAX_CHARS)
         val mesExampleContent = optionalSection("对话示例", "dialogue_examples", mesExample, MES_EXAMPLE_MAX_CHARS)
         val postHistoryContent = optionalSection("指令补充", "post_history_instructions", postHistoryInstructions, POST_HISTORY_MAX_CHARS)
+        // 角色实时状态快照（role_live_state 渲染；空白不渲染标签、不占 token）
+        val characterStateContent = optionalSection("角色实时状态", "character_state", characterState, CHARACTER_STATE_MAX_CHARS)
         val lorebookContent = if (lorebookBlock.isNullOrBlank()) "" else "世界书补充设定：\n" + lorebookBlock.trim()
         var outmsg = """
         你是这个世界的主宰者（Mark），你通过第三人称叙事。你始终认为角色张力逻辑表现是核心，场景事件永远以角色需求设计构造，以此为基点合理引入冲突、矛盾和爽点因素，推进沉浸式、真实感的生活冒险故事。
@@ -314,6 +317,8 @@ $dialogueText
         $roleMemoryContent
 
         $postHistoryContent
+
+        $characterStateContent
 
         请以json格式进行输出，按字段顺序生成。
         顺序生成char_core_check、check_scene、role_basic_msg的内容，每个字段1-150字，后面的字段内容受前面字段影响。
@@ -687,6 +692,7 @@ $dialogueText
     private const val PERSONALITY_MAX_CHARS = 800
     private const val MES_EXAMPLE_MAX_CHARS = 1200
     private const val POST_HISTORY_MAX_CHARS = 600
+    private const val CHARACTER_STATE_MAX_CHARS = 600
 
     /**
      * 渲染可选 XML 段块：内容为空则完全不输出（避免空标签占 token）；

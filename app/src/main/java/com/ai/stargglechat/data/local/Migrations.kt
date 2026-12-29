@@ -850,3 +850,34 @@ val MIGRATION_8_9_MEMORY_CONSISTENCY = object : Migration(8, 9) {
         db.execSQL("ALTER TABLE user_dialogue_events ADD COLUMN variant_index INTEGER")
     }
 }
+
+/**
+ * 数据库迁移 v9 → v10（单聊角色实时状态表）
+ * 新建 role_live_state：每 role_id+user_id+scene_id 一行当前态（强状态），
+ * fields_json 存全部状态字段（角色名为只读锚点，其余可随剧情改写）；
+ * 历史版本写入 memory_change_log（table_name=role_live_state），撤回按旧值回滚。
+ *
+ * 约定同前：列与实体声明逐字对应（可空性、无 DEFAULT），索引名与 Room 自动生成名一致，
+ * 只 CREATE 不触碰既有行。
+ */
+val MIGRATION_9_10_ROLE_LIVE_STATE = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS role_live_state (
+                state_id TEXT NOT NULL,
+                role_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                scene_id TEXT NOT NULL,
+                fields_json TEXT NOT NULL,
+                batch_id TEXT,
+                source_history_id TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY(state_id)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_role_live_state_role_id_user_id_scene_id ON role_live_state(role_id, user_id, scene_id)")
+    }
+}

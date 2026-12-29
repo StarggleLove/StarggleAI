@@ -60,6 +60,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val userDialogueHistorySummaryRepo = UserDialogueHistorySummaryRepository(db.userDialogueHistorySummaryDao())
     private val userDialogueEventRepo = UserDialogueEventRepository(db.userDialogueEventDao())
     private val memoryChangeLogRepo = com.ai.stargglechat.data.repository.MemoryChangeLogRepository(db.memoryChangeLogDao())
+    private val roleLiveStateRepo = com.ai.stargglechat.data.repository.RoleLiveStateRepository(db.roleLiveStateDao())
     private val chatSummaryInfoRepo = ChatSummaryInfoRepository(db.chatSummaryInfoDao())
     private val userPossibleDialogueRepo = UserPossibleDialogueRepository(db.userPossibleDialogueDao())
     private val roomCardRepo = RoomCardRepository(db.roomCardDao())
@@ -85,6 +86,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         memoryChangeLogRepo,
         db
     )
+    private val roleStateUpdateService = com.ai.stargglechat.data.service.RoleStateUpdateService(
+        roleLiveStateRepo, roleCardRepo, userDialogueHistoryRepo,
+        memoryChangeLogRepo, deepSeekService, llmConfigResolver, db
+    )
 
     // ── 业务 Service 层 ──
     private val userInfoService = UserInfoService(userInfoRepo)
@@ -92,12 +97,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         roleCardRepo, userInfoRepo, roleCardSceneRepo,
         userDialogueHistoryRepo, userDialogueHistorySummaryRepo,
         chatSummaryInfoRepo, roomCardRepo, roomMemberRepo,
-        userDialogueEventRepo
+        userDialogueEventRepo,
+        roleLiveStateRepo
     )
     private val chatDealService = ChatDealService(
         userDialogueHistoryRepo, roleCardRepo, roleCardSceneRepo,
         userInfoRepo, chatSummaryInfoRepo, userDialogueHistorySummaryRepo,
         memoryChangeLogRepository = memoryChangeLogRepo,
+        roleLiveStateRepository = roleLiveStateRepo,
         userDialogueEventRepository = userDialogueEventRepo,
         db = db
     )
@@ -109,6 +116,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         chatSummaryInfoRepo,
         deepSeekService, callModelStreamService, llmConfigResolver, roleContentSummaryService,
         roleCardSceneRepo, embeddingService, lorebookService,
+        roleLiveStateRepo, roleStateUpdateService,
         userDialogueEventRepository = userDialogueEventRepo
     )
     private val characterCardService = CharacterCardService(getApplication(), roleCardRepo,

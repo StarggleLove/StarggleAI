@@ -2,12 +2,14 @@ package com.ai.stargglechat.data.service
 
 import com.ai.stargglechat.data.local.entity.MemoryChangeLogEntity
 import com.ai.stargglechat.data.local.entity.RoleCardSceneEntity
+import com.ai.stargglechat.data.local.entity.RoleLiveStateEntity
 import com.ai.stargglechat.data.local.entity.UserDialogueEventEntity
 import com.ai.stargglechat.data.local.entity.UserDialogueHistoryEntity
 import com.ai.stargglechat.data.repository.ChatSummaryInfoRepository
 import com.ai.stargglechat.data.repository.MemoryChangeLogRepository
 import com.ai.stargglechat.data.repository.RoleCardRepository
 import com.ai.stargglechat.data.repository.RoleCardSceneRepository
+import com.ai.stargglechat.data.repository.RoleLiveStateRepository
 import com.ai.stargglechat.data.repository.UserDialogueEventRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistoryRepository
 import com.ai.stargglechat.data.repository.UserDialogueHistorySummaryRepository
@@ -41,10 +43,12 @@ class ChatDealServiceVariantTest {
     private val historySummaryRepo = mockk<UserDialogueHistorySummaryRepository>(relaxed = true)
     private val dialogueEventRepo = mockk<UserDialogueEventRepository>(relaxed = true)
     private val changeLogRepo = mockk<MemoryChangeLogRepository>(relaxed = true)
+    private val liveStateRepo = mockk<RoleLiveStateRepository>(relaxed = true)
 
     private val service = ChatDealService(
         historyRepo, roleCardRepo, roleCardSceneRepo, userInfoRepo, chatSummaryInfoRepo, historySummaryRepo,
         memoryChangeLogRepository = changeLogRepo,
+        roleLiveStateRepository = liveStateRepo,
         userDialogueEventRepository = dialogueEventRepo
     )
 
@@ -311,7 +315,6 @@ class ChatDealServiceVariantTest {
         } returns listOf(entity(userDialogue = ""))
         coEvery { historyRepo.deleteById("h1") } returns true
         coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
-        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
         coEvery { changeLogRepo.getLatestPerceptionStateBefore(any(), any(), any(), any()) } returns null
 
         val result = service.recallMessage(
@@ -323,5 +326,107 @@ class ChatDealServiceVariantTest {
         coVerify(exactly = 0) { roleCardSceneRepo.clearUserPerception(any()) }
         coVerify(exactly = 0) { changeLogRepo.appendPerceptionChange(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { roleCardRepo.updateRole(any()) }
+    }
+
+    @Test
+    fun `full recall rolls back live state from change log old value`() = runTest {
+        val oldJson = """{"roleName":"侠客","locationAction":"旧位置"}"""
+        val newJson = """{"roleName":"侠客","locationAction":"新位置"}"""
+        coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "")
+        coEvery {
+            historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
+        } returns listOf(entity(userDialogue = ""))
+        coEvery { historyRepo.deleteById("h1") } returns true
+        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
+        coEvery { liveStateRepo.getByScope("r1", "u1", "s1") } returns RoleLiveStateEntity(
+            stateId = "st1", roleId = "r1", userId = "u1", sceneId = "s1",
+            fieldsJson = newJson, sourceHistoryId = "h1"
+        )
+        coEvery {
+            changeLogRepo.getLatestStateBefore(MemoryChangeLogEntity.TABLE_LIVE_STATE, "r1", "u1", "s1", any())
+        } returns MemoryChangeLogEntity(
+            logId = "l2", roleId = "r1", userId = "u1", sceneId = "s1",
+            tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE, targetId = "st1",
+            op = MemoryChangeLogEntity.OP_MOD, oldValue = oldJson, newValue = newJson,
+            sourceHistoryId = "h1", batchId = "b1"
+        )
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
+        )
+
+        assertTrue(result.isSuccess)
+        coVerify { liveStateRepo.updateFields("st1", oldJson, any(), "h1") }
+        coVerify {
+            changeLogRepo.appendChange(
+                tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE,
+                roleId = "r1", userId = "u1", sceneId = "s1",
+                targetId = "st1",
+                op = MemoryChangeLogEntity.OP_DEL,
+                oldValue = newJson, newValue = oldJson,
+                sourceHistoryId = "h1", batchId = null
+            )
+        }
+        coVerify(exactly = 0) { liveStateRepo.deleteByScope(any(), any(), any()) }
+    }
+
+    @Test
+    fun `full recall deletes live state when rolling back first state`() = runTest {
+        val newJson = """{"roleName":"侠客","locationAction":"新位置"}"""
+        coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "")
+        coEvery {
+            historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
+        } returns listOf(entity(userDialogue = ""))
+        coEvery { historyRepo.deleteById("h1") } returns true
+        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
+        coEvery { liveStateRepo.getByScope("r1", "u1", "s1") } returns RoleLiveStateEntity(
+            stateId = "st1", roleId = "r1", userId = "u1", sceneId = "s1",
+            fieldsJson = newJson, sourceHistoryId = "h1"
+        )
+        coEvery {
+            changeLogRepo.getLatestStateBefore(MemoryChangeLogEntity.TABLE_LIVE_STATE, "r1", "u1", "s1", any())
+        } returns MemoryChangeLogEntity(
+            logId = "l1", roleId = "r1", userId = "u1", sceneId = "s1",
+            tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE, targetId = "st1",
+            op = MemoryChangeLogEntity.OP_ADD, oldValue = null, newValue = newJson,
+            sourceHistoryId = "h1", batchId = "b1"
+        )
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
+        )
+
+        assertTrue(result.isSuccess)
+        coVerify { liveStateRepo.deleteByScope("r1", "u1", "s1") }
+        coVerify {
+            changeLogRepo.appendChange(
+                tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE,
+                roleId = "r1", userId = "u1", sceneId = "s1",
+                targetId = "st1",
+                op = MemoryChangeLogEntity.OP_DEL,
+                oldValue = newJson, newValue = null,
+                sourceHistoryId = "h1", batchId = null
+            )
+        }
+    }
+
+    @Test
+    fun `full recall keeps live state when no state change log exists`() = runTest {
+        coEvery { historyRepo.getById("h1") } returns entity(userDialogue = "")
+        coEvery {
+            historyRepo.getRecentDialogues(any(), any(), any(), any(), any(), any())
+        } returns listOf(entity(userDialogue = ""))
+        coEvery { historyRepo.deleteById("h1") } returns true
+        coEvery { historyRepo.updateRecentFiveRefinedToNot(any(), any(), any()) } returns 0
+        coEvery { changeLogRepo.getLatestStateBefore(any(), any(), any(), any(), any()) } returns null
+
+        val result = service.recallMessage(
+            userId = "u1", roleId = "r1", sceneId = "s1", historyId = "h1", recallType = "user"
+        )
+
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { liveStateRepo.updateFields(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { liveStateRepo.insert(any()) }
+        coVerify(exactly = 0) { liveStateRepo.deleteByScope(any(), any(), any()) }
     }
 }

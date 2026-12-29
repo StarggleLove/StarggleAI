@@ -19,7 +19,9 @@ class RoleCardSceneService(
     private val dialogueHistoryRepository: UserDialogueHistoryRepository,
     private val dialogueHistorySummaryRepository: UserDialogueHistorySummaryRepository,
     // 单聊事件时间线级联清理（可空默认：既有构造点无需同步改动）
-    private val userDialogueEventRepository: com.ai.stargglechat.data.repository.UserDialogueEventRepository? = null
+    private val userDialogueEventRepository: com.ai.stargglechat.data.repository.UserDialogueEventRepository? = null,
+    // 角色实时状态级联清理
+    private val roleLiveStateRepository: com.ai.stargglechat.data.repository.RoleLiveStateRepository? = null
 ) {
 
     companion object {
@@ -140,6 +142,14 @@ class RoleCardSceneService(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLogger.e(TAG, "删除事件时间线失败", e)
+        }
+
+        // 3.6 删除该场景的角色实时状态（强状态当前态级联清理）
+        try {
+            roleLiveStateRepository?.deleteByScope(roleId, userId, sceneId)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "删除角色实时状态失败", e)
         }
 
         // 4. 删除场景记录本身

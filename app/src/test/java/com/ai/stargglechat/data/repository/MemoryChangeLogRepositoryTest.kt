@@ -106,6 +106,43 @@ class MemoryChangeLogRepositoryTest {
         assertEquals(expected, repository.getLatestPerceptionStateBefore("r1", "u1", "s1", 123L))
     }
 
+    @Test
+    fun `getLatestStateBefore delegates table scope and cutoff`() = runTest {
+        val expected = MemoryChangeLogEntity(
+            logId = "l2", roleId = "r1", userId = "u1", sceneId = "s1",
+            tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE, targetId = "st1",
+            op = MemoryChangeLogEntity.OP_MOD, oldValue = "{\"a\":1}", newValue = "{\"a\":2}"
+        )
+        coEvery {
+            dao.getLatestStateBefore(MemoryChangeLogEntity.TABLE_LIVE_STATE, "r1", "u1", "s1", 99L)
+        } returns expected
+
+        assertEquals(
+            expected,
+            repository.getLatestStateBefore(MemoryChangeLogEntity.TABLE_LIVE_STATE, "r1", "u1", "s1", 99L)
+        )
+    }
+
+    @Test
+    fun `appendChange writes generic table log with old and new values`() = runTest {
+        val captured = slot<MemoryChangeLogEntity>()
+        coEvery { dao.insert(capture(captured)) } returns Unit
+
+        val log = repository.appendChange(
+            tableName = MemoryChangeLogEntity.TABLE_LIVE_STATE,
+            roleId = "r1", userId = "u1", sceneId = "s1", targetId = "st1",
+            op = MemoryChangeLogEntity.OP_MOD,
+            oldValue = "旧JSON", newValue = "新JSON",
+            sourceHistoryId = "h1", batchId = "b1"
+        )
+
+        assertTrue(log.logId.isNotBlank())
+        assertEquals(MemoryChangeLogEntity.TABLE_LIVE_STATE, captured.captured.tableName)
+        assertEquals("旧JSON", captured.captured.oldValue)
+        assertEquals("新JSON", captured.captured.newValue)
+        assertEquals("b1", captured.captured.batchId)
+    }
+
     private fun event(text: String) = UserDialogueEventEntity(
         eventId = "e-${text.hashCode()}",
         roleId = "r1",

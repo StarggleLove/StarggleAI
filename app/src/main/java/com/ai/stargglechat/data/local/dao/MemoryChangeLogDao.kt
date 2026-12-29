@@ -37,6 +37,27 @@ interface MemoryChangeLogDao {
         cutoff: Long
     ): MemoryChangeLogEntity?
 
+    /**
+     * 通用版本：按 table_name 取截止时间前最近一条可回滚状态（ADD/MOD，排除 DEL）。
+     * 供 role_live_state 等强状态表回滚使用。
+     */
+    @Query("""
+        SELECT * FROM memory_change_log
+        WHERE table_name = :tableName
+            AND role_id = :roleId AND user_id = :userId AND scene_id = :sceneId
+            AND op IN ('ADD', 'MOD')
+            AND created_at <= :cutoff
+        ORDER BY created_at DESC, log_id DESC
+        LIMIT 1
+    """)
+    suspend fun getLatestStateBefore(
+        tableName: String,
+        roleId: String,
+        userId: String,
+        sceneId: String,
+        cutoff: Long
+    ): MemoryChangeLogEntity?
+
     /** 按溯源对话记录取日志（审计用） */
     @Query("""
         SELECT * FROM memory_change_log

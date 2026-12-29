@@ -59,6 +59,7 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
     private val userDialogueHistoryRepo = UserDialogueHistoryRepository(db.userDialogueHistoryDao())
     private val userDialogueHistorySummaryRepo = UserDialogueHistorySummaryRepository(db.userDialogueHistorySummaryDao())
     private val userDialogueEventRepo = com.ai.stargglechat.data.repository.UserDialogueEventRepository(db.userDialogueEventDao())
+    private val roleLiveStateRepo = com.ai.stargglechat.data.repository.RoleLiveStateRepository(db.roleLiveStateDao())
     private val chatSummaryInfoRepo = ChatSummaryInfoRepository(db.chatSummaryInfoDao())
     private val aiSwitchRepo = AiSwitchRepository(db.aiSwitchDao())
     private val userPossibleDialogueRepo = UserPossibleDialogueRepository(db.userPossibleDialogueDao())
@@ -95,7 +96,8 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
         roleCardRepo, userInfoRepo, roleCardSceneRepo,
         userDialogueHistoryRepo, userDialogueHistorySummaryRepo,
         chatSummaryInfoRepo, roomCardRepo, roomMemberRepo,
-        userDialogueEventRepo
+        userDialogueEventRepo,
+        roleLiveStateRepo
     )
     private val roomCardSceneRepo = RoomCardSceneRepository(db.roomCardSceneDao())
     private val roomCardSceneService = RoomCardSceneService(
@@ -124,7 +126,7 @@ class AIItemViewModel(application: Application) : AndroidViewModel(application) 
     private val roleCardSceneService = RoleCardSceneService(
         roleCardSceneRepo, roleCardRepo, chatSummaryInfoRepo,
         userDialogueHistoryRepo, userDialogueHistorySummaryRepo,
-        userDialogueEventRepo
+        userDialogueEventRepo, roleLiveStateRepo
     )
 
     // Adventure sync service

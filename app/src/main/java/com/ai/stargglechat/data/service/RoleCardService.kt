@@ -30,7 +30,9 @@ class RoleCardService(
     private val roomCardRepo: RoomCardRepository,
     private val roomMemberRepo: RoomMemberRepository,
     // 单聊事件时间线级联清理（可空默认：既有构造点无需同步改动）
-    private val userDialogueEventRepository: UserDialogueEventRepository? = null
+    private val userDialogueEventRepository: UserDialogueEventRepository? = null,
+    // 角色实时状态级联清理
+    private val roleLiveStateRepository: com.ai.stargglechat.data.repository.RoleLiveStateRepository? = null
 ) {
     private val snowflakeIdGenerator = SnowflakeIdGenerator(datacenterId = 0, workerId = 0)
 
@@ -429,6 +431,14 @@ class RoleCardService(
             response["dialogueEventsDeleted"] = deleted
         } catch (e: Exception) {
             AppLogger.e(TAG, "删除事件时间线失败", e)
+        }
+
+        // 3.6 删除角色实时状态（强状态当前态，按 role+user 跨场景整体清空）
+        try {
+            val deleted = roleLiveStateRepository?.deleteByRoleAndUser(roleId, userId) ?: false
+            response["liveStateDeleted"] = deleted
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "删除角色实时状态失败", e)
         }
 
         // 4. 重置场景记忆（清空用户感知和场景摘要）

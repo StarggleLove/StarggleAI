@@ -81,6 +81,11 @@ object CleanupService {
                 "DELETE FROM user_dialogue_events WHERE status = 'ACTIVE' AND source_history_id IS NOT NULL AND source_history_id NOT IN (SELECT DISTINCT history_id FROM user_dialogue_history)"
             ).executeUpdateDelete()
 
+            // 12. role_live_state: 删除 scene_id 不存在于 role_card_scene 的孤儿角色实时状态
+            deleted["role_live_state"] = db.compileStatement(
+                "DELETE FROM role_live_state WHERE scene_id NOT IN (SELECT DISTINCT scene_id FROM role_card_scene)"
+            ).executeUpdateDelete()
+
             val total = deleted.values.sum()
             if (total > 0) {
                 val details = deleted.filter { it.value > 0 }
